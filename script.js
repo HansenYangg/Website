@@ -245,8 +245,10 @@ function setupReveals() {
             defaults: { ease: 'expo.out' },
         });
         if (panel.classList.contains('panel')) {
-            tl.fromTo(panel, { opacity: 0, y: 80, scale: 0.96, filter: 'blur(12px)' },
-                { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)', duration: 1.4 }, 0);
+            // No CSS blur here: animating filter re-rasterises the glass panel every frame
+            // and caused the worst first-scroll hitches.
+            tl.fromTo(panel, { opacity: 0, y: 90, scale: 0.94 },
+                { opacity: 1, y: 0, scale: 1, duration: 1.4 }, 0);
         }
         if (words.length) tl.fromTo(words, { yPercent: 115, rotate: 4 }, { yPercent: 0, rotate: 0, duration: 1.3, stagger: 0.06 }, 0.1);
         if (rest.length) tl.fromTo(rest, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 1.1, stagger: 0.05 }, 0.25);
@@ -314,6 +316,7 @@ function finishLoading(withWorld, onReveal) {
 }
 
 function initWorld() {
+    window.__worldStarted = true; // tells the safety net in index.html the engine is booting
     const PR = Math.min(window.devicePixelRatio, isNarrow() ? 1.5 : 2);
     renderer.setPixelRatio(PR);
     renderer.setSize(innerWidth, innerHeight);
@@ -1172,7 +1175,8 @@ function initWorld() {
     const loaderBar = $('#loader-bar');
     let shown = 0;
     let realProgress = 0;
-    manager.onProgress = (_, loaded, total) => { realProgress = loaded / total; };
+    // textures fill the first 60% of the counter; the GPU warm-up fills the rest
+    manager.onProgress = (_, loaded, total) => { realProgress = (loaded / total) * 0.6; };
     const texturesReady = new Promise((res) => { manager.onLoad = res; manager.onError = () => {}; });
     const fontsReady = buildHeroText();
     const minTime = new Promise((res) => setTimeout(res, 1400));
@@ -1182,11 +1186,71 @@ function initWorld() {
         loaderBar.style.transform = `scaleX(${shown / 100})`;
     }, 30);
 
-    Promise.all([texturesReady, fontsReady, minTime]).then(() => {
+    // Warm up the GPU behind the loader: compile every shader (planets are hidden during
+    // the hero, so a plain compile() skips them), upload every texture, and draw one frame
+    // from each camera stop. Otherwise each of these happens mid-scroll and freezes a frame.
+    async function warmUp() {
+        const showAll = () => {
+            const hidden = [];
+            scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+            return hidden;
+        };
+        let hidden = showAll();
+        try {
+            if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+            else renderer.compile(scene, camera);
+        } catch { renderer.compile(scene, camera); }
+        realProgress = 0.85;
+        hidden.forEach((o) => { o.visible = false; });
+        hidden = showAll();
+        projectCards.forEach((m) => { const tex = m.userData.uniforms.uMap.value; if (tex) renderer.initTexture(tex); });
+        const reveal = uReveal.value;
+        uReveal.value = 1;
+        const savedPos = camera.position.clone();
+        const savedQuat = camera.quaternion.clone();
+        const t0 = performance.now();
+        for (const k of Object.values(KEYS)) {
+            if (performance.now() - t0 > 1200) break; // slow GPU: don't hold the loader hostage
+            camera.position.copy(k.pos);
+            camera.lookAt(k.look);
+            camera.updateMatrixWorld();
+            composer.render();
+        }
+        camera.position.copy(savedPos);
+        camera.quaternion.copy(savedQuat);
+        uReveal.value = reveal;
+        hidden.forEach((o) => { o.visible = false; });
+        realProgress = 0.9;
+    }
+
+    // Chrome compiles its own GPU programs the first time it paints each kind of HTML effect
+    // (glass panels, big serif titles...), which stalls a frame. Sweep the page once while the
+    // loader still covers it, so that happens now instead of on the visitor's first scroll.
+    const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    async function primeDom() {
+        const y0 = window.scrollY;
+        const max = document.documentElement.scrollHeight - innerHeight;
+        const step = innerHeight * 0.9;
+        const t0 = performance.now();
+        for (let y = step; y < max + step; y += step) {
+            if (performance.now() - t0 > 2000) break; // time budget for slow devices
+            window.scrollTo(0, Math.min(y, max));
+            realProgress = 0.9 + 0.1 * Math.min(1, y / Math.max(1, max));
+            await nextFrame();
+        }
+        window.scrollTo(0, y0);
+        await nextFrame();
+        // snap the camera back instead of flying home from the end of the page
+        started = false;
+        lastScroll = window.scrollY;
+        velocity = 0;
+    }
+
+    Promise.all([texturesReady, fontsReady, minTime]).then(async () => {
+        try { await warmUp(); } catch (err) { console.warn('warm-up skipped', err); }
+        try { await primeDom(); } catch (err) { console.warn('dom prime skipped', err); }
         clearInterval(counter);
         loaderNum.textContent = '100';
-        // compile shaders before revealing to avoid a hitch
-        renderer.compile(scene, camera);
         finishLoading(true, () => {
             if (REDUCED) { heroUniforms.uProgress.value = 1; return; }
             gsap.to(heroUniforms.uProgress, { value: 1, duration: 3.6, ease: 'power2.out' });
@@ -1204,8 +1268,34 @@ function initWorld() {
     let started = false;
     const projectsIntro = $('.projects-intro');
 
+    // Adaptive quality: if a weak GPU can't hold ~28fps, step the render resolution down.
+    // Only ever steps down, so it can't oscillate. Ignores tab switches and the loader.
+    // Uses the median frame time so one-off hitches don't trigger it.
+    let prCurrent = PR;
+    let perfAcc = 0;
+    let perfSamples = [];
+    function adaptQuality(raw) {
+        if (!window.__worldReady || document.hidden || raw > 1 || prCurrent <= 1) return;
+        perfAcc += raw;
+        perfSamples.push(raw);
+        if (perfAcc < 2) return;
+        perfSamples.sort((x, y) => x - y);
+        const median = perfSamples[perfSamples.length >> 1];
+        perfAcc = 0;
+        perfSamples = [];
+        if (median > 1 / 28) {
+            prCurrent = Math.max(1, prCurrent - 0.25);
+            renderer.setPixelRatio(prCurrent);
+            composer.setPixelRatio(prCurrent);
+            renderer.setSize(innerWidth, innerHeight);
+            composer.setSize(innerWidth, innerHeight);
+        }
+    }
+
     function tick() {
-        const dt = Math.min(clock.getDelta(), 0.05);
+        const raw = clock.getDelta();
+        const dt = Math.min(raw, 0.05);
+        adaptQuality(raw);
         const t = clock.elapsedTime;
         uTime.value = t;
         finalPass.uniforms.uTime.value = t;
@@ -1237,7 +1327,8 @@ function initWorld() {
         nebula.position.copy(camera.position);
         finalPass.uniforms.uAberration.value = 0.0012 + vn * 0.014;
         bloom.strength = 0.85 + vn * 0.5;
-        coordsEl.textContent = `${(Math.abs(camera.position.z - 10) / 100).toFixed(3)} LY`;
+        const coords = `${(Math.abs(camera.position.z - 10) / 100).toFixed(3)} LY`;
+        if (coords !== coordsEl.textContent) coordsEl.textContent = coords;
 
         // hero
         const heroScatter = clamp(sy / (innerHeight * 0.85), 0, 1);

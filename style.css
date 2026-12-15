@@ -83,6 +83,8 @@ body.no-webgl .hero-hint { display: none; }
 #loader {
     position: fixed; inset: 0; z-index: 100;
     background: var(--bg);
+    /* a hair under 1 so Chrome still paints the page underneath during the warm-up sweep */
+    opacity: 0.995;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 28px;
 }
@@ -169,15 +171,20 @@ body.no-webgl .hero-hint { display: none; }
     font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em;
     text-transform: uppercase; color: var(--faint);
 }
+/* ring is a scaled pseudo-element so the pulse runs on the compositor (no repaint per frame) */
 .pulse {
+    position: relative;
     width: 7px; height: 7px; border-radius: 50%; background: #5cffb0;
-    box-shadow: 0 0 0 0 rgba(92, 255, 176, 0.6);
+}
+.pulse::after {
+    content: ''; position: absolute; inset: 0; border-radius: 50%;
+    background: rgba(92, 255, 176, 0.55);
     animation: pulse 2.4s infinite;
 }
 @keyframes pulse {
-    0% { box-shadow: 0 0 0 0 rgba(92, 255, 176, 0.55); }
-    70% { box-shadow: 0 0 0 10px rgba(92, 255, 176, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(92, 255, 176, 0); }
+    0% { transform: scale(1); opacity: 1; }
+    70% { transform: scale(3.85); opacity: 0; }
+    100% { transform: scale(3.85); opacity: 0; }
 }
 .topnav {
     display: flex; gap: 4px;
@@ -380,11 +387,13 @@ h2 em, h3 em {
     background: var(--line);
 }
 .scroll-cue i::after {
-    content: ''; position: absolute; left: 0; top: -40%; width: 100%; height: 40%;
+    content: ''; position: absolute; left: 0; top: 0; width: 100%; height: 40%;
     background: linear-gradient(transparent, var(--ice));
+    transform: translateY(-100%);
     animation: drip 2s var(--ease-out) infinite;
 }
-@keyframes drip { to { top: 110%; } }
+/* transform instead of top: animating top forced a full-page layout every frame */
+@keyframes drip { to { transform: translateY(275%); } }
 .hero-hint {
     position: absolute; left: 4vw; bottom: 7vh;
     font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; color: var(--faint);
