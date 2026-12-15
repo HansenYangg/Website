@@ -37,9 +37,12 @@
     <link rel="modulepreload" href="js/creatures.js">
     <link rel="modulepreload" href="js/environment.js">
     <link rel="modulepreload" href="js/glsl.js">
-    <link rel="preload" href="models/greatwhite.glb" as="fetch" crossorigin>
-    <link rel="preload" href="models/hammerhead.glb" as="fetch" crossorigin>
-    <link rel="preload" href="models/manta.glb" as="fetch" crossorigin>
+    <link rel="preload" href="models/greatwhite.glb" as="fetch" crossorigin media="(pointer: fine)">
+    <link rel="preload" href="models/hammerhead.glb" as="fetch" crossorigin media="(pointer: fine)">
+    <link rel="preload" href="models/manta.glb" as="fetch" crossorigin media="(pointer: fine)">
+    <link rel="preload" href="models/m/greatwhite.glb" as="fetch" crossorigin media="(pointer: coarse)">
+    <link rel="preload" href="models/m/hammerhead.glb" as="fetch" crossorigin media="(pointer: coarse)">
+    <link rel="preload" href="models/m/manta.glb" as="fetch" crossorigin media="(pointer: coarse)">
 </head>
 <body class="loading">
     <canvas id="webgl" aria-hidden="true"></canvas>

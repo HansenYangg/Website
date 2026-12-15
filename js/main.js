@@ -561,7 +561,7 @@ function initWorld() {
     const bubbles = makeBubbles(U, narrow ? 140 : 260, 340);
     const floor = makeSeaFloor(U, narrow);
     scene.add(backdrop, surface, shafts, snow, plankton, bubbles, floor);
-    const creatures = buildCreatures(U, { narrow, vents: floor.userData.vents });
+    const creatures = buildCreatures(U, { narrow, vents: floor.userData.vents, mobile: IS_TOUCH });
     creatures.forEach((c) => {
         scene.add(c.object);
         // zone fade: one shared uniform per creature, added to all of its materials
@@ -675,12 +675,16 @@ function initWorld() {
     });
 
     /* ---------- Resize ---------- */
+    let sizedW = innerWidth, sizedH = innerHeight;
     function onResize() {
-        camera.aspect = innerWidth / innerHeight;
+        const w = innerWidth, h = innerHeight;
+        if (IS_TOUCH && w === sizedW && Math.abs(h - sizedH) < sizedH * 0.3 && h <= sizedH) return;   // toolbar only
+        sizedW = w; sizedH = h;
+        camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        renderer.setSize(innerWidth, innerHeight);
-        composer.setSize(innerWidth, innerHeight);
-        finalPass.uniforms.uAspect.value = innerWidth / innerHeight;
+        renderer.setSize(w, h);
+        composer.setSize(w, h);
+        finalPass.uniforms.uAspect.value = w / h;
         measureAnchors();
         fitHero();
         ScrollTrigger && ScrollTrigger.refresh();
@@ -791,6 +795,7 @@ function initWorld() {
     // Fetch and decode the lazy project / cat images in the background, one at a time, so they don't
     // decode (and stall a frame) the first time you scroll past them.
     async function predecodeImages() {
+        if (IS_TOUCH) return;   // phones are short on memory: decode on demand there
         for (const img of $$('main img[loading="lazy"]')) {
             img.loading = 'eager';
             try { await img.decode(); } catch { /* shown when it arrives */ }

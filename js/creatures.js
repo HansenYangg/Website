@@ -1292,7 +1292,7 @@ function makeLeviathan(U) {
               vec2 h = vec2(1.0, 0.0);
               bool hit = false;
               vec3 p = vLocal;
-              for (int i = ZERO; i < 72; i++){
+              for (int i = ZERO; i < ${LEVIATHAN_STEPS}; i++){
                 p = vLocal + rd * t;
                 h = mapHead(p);
                 if (h.x < 0.0025) { hit = true; break; }
@@ -2548,6 +2548,8 @@ function addModelTo(group, U, url, motion, axis, mult = 1, opts = {}) {
     });
 }
 
+let MODEL_DIR = 'models/';
+let LEVIATHAN_STEPS = 72;
 // Models that replace animals near the surface load behind the loader; deeper ones load afterwards.
 const MODEL_JOBS = [];
 export function modelCreatures(stage) { return MODEL_JOBS.filter((j) => j.stage === stage).map((j) => j.creature); }
@@ -3036,7 +3038,7 @@ class Megalodon {
         this.yaw = -Math.PI / 2;
     }
     load() {
-        return new Promise((resolve, reject) => new GLTFLoader().load('models/megalodon.glb', resolve, undefined, reject)).then((gltf) => {
+        return new Promise((resolve, reject) => new GLTFLoader().load(MODEL_DIR + 'megalodon.glb', resolve, undefined, reject)).then((gltf) => {
             const root = gltf.scene;
             const LEN = 29;   // a true giant: about three times the great white
             root.updateMatrixWorld(true);
@@ -3105,10 +3107,13 @@ export function collisionBodies(c) {
     }
 }
 
-export function buildCreatures(U, { narrow, vents }) {
+export function buildCreatures(U, { narrow, vents, mobile = false }) {
     const q = narrow ? 0.55 : 1;
+    // phones: half-resolution textures (about a quarter of the GPU memory) and a lighter leviathan
+    MODEL_DIR = mobile ? 'models/m/' : 'models/';
+    LEVIATHAN_STEPS = mobile ? 44 : 72;
     const greatWhite = new SharkGroup(U, { kind: 'white', species: 'greatwhite', count: 1, band: [y(40), y(260)], scale: 1.68 });
-    MODEL_JOBS.push({ stage: 'early', creature: greatWhite, run: () => loadSharkModel(greatWhite, 'models/greatwhite.glb') });
+    MODEL_JOBS.push({ stage: 'early', creature: greatWhite, run: () => loadSharkModel(greatWhite, MODEL_DIR + 'greatwhite.glb') });
     const sardines = new School({ U, kind: 'sardine', count: Math.round(380 * q), band: [y(20), y(190)], size: 0.42, speed: 1, spread: [7, 2.6, 5], species: 'sardine' });
     sardines.predator = { get object() { return greatWhite.object.visible ? greatWhite.items[0] : { visible: false }; } };
     greatWhite.prey = sardines;
@@ -3117,9 +3122,9 @@ export function buildCreatures(U, { narrow, vents }) {
     const mantas = new Mantas(U), sperm = new SpermWhale(U);
     const angler = new Angler(U), squid = new Squid(U), dumbo = new Dumbo(U), megalodon = new Megalodon(U);
     MODEL_JOBS.push(
-        { stage: 'early', creature: hammers, run: () => loadSharkModel(hammers, 'models/hammerhead.glb') },
-        { stage: 'early', creature: mantas, run: () => Promise.all(mantas.items.map((m) => swapMesh(m, 'models/manta.glb', MODEL_MOTION.manta, 'x', 0.95))) },
-        { stage: 'late', creature: angler, run: () => addModelTo(angler.object, U, 'models/anglerfish.glb', MODEL_MOTION.angler, 'z', 1.0, {
+        { stage: 'early', creature: hammers, run: () => loadSharkModel(hammers, MODEL_DIR + 'hammerhead.glb') },
+        { stage: 'early', creature: mantas, run: () => Promise.all(mantas.items.map((m) => swapMesh(m, MODEL_DIR + 'manta.glb', MODEL_MOTION.manta, 'x', 0.95))) },
+        { stage: 'late', creature: angler, run: () => addModelTo(angler.object, U, MODEL_DIR + 'anglerfish.glb', MODEL_MOTION.angler, 'z', 1.0, {
             keep: (c) => c === angler.object.userData.rodPivot,
             // the model has its own lure: find its tip, glow it, and hang the light there
             lure: (g, cen, ext) => {
@@ -3142,7 +3147,7 @@ export function buildCreatures(U, { narrow, vents }) {
             },
         }) },
         { stage: 'late', creature: megalodon, run: () => megalodon.load() },
-        { stage: 'late', creature: dumbo, run: () => addModelTo(dumbo.object, U, 'models/dumbo.glb', MODEL_MOTION.dumbo, 'x', 1.0, { bright: 0.45 }) },
+        { stage: 'late', creature: dumbo, run: () => addModelTo(dumbo.object, U, MODEL_DIR + 'dumbo.glb', MODEL_MOTION.dumbo, 'x', 1.0, { bright: 0.45 }) },
     );
     const list = [
         sardines,
