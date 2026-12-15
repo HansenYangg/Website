@@ -8,7 +8,7 @@ import {
     M_PER_UNIT, FLOOR_Y, waterColor, makeBackdrop, makeSurface, makeLightShafts,
     makeMarineSnow, makePlankton, makeBubbles, makeHeroText, makeSeaFloor,
 } from './environment.js';
-import { SPECIES, buildCreatures, collisionBodies, loadModels } from './creatures.js';
+import { SPECIES, buildCreatures, collisionBodies, loadModels, modelCreatures } from './creatures.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -125,9 +125,14 @@ $$('[data-cursor]').forEach((el) => {
     el.addEventListener('pointerenter', () => { cursor.classList.add('hover'); domLabel = el.dataset.cursor || ''; refreshLabel(); });
     el.addEventListener('pointerleave', () => { cursor.classList.remove('hover'); domLabel = ''; refreshLabel(); });
 });
+let cursorDrawn = '';
 function updateCursor() {
     pointer.rx += (pointer.x - pointer.rx) * 0.18;
     pointer.ry += (pointer.y - pointer.ry) * 0.18;
+    // only touch the DOM when the cursor actually moved (a style write every frame dirties the page)
+    const key = `${pointer.x}|${pointer.y}|${pointer.rx.toFixed(1)}|${pointer.ry.toFixed(1)}`;
+    if (key === cursorDrawn) return;
+    cursorDrawn = key;
     cDot.style.transform = `translate3d(${pointer.x}px, ${pointer.y}px, 0)`;
     cRing.style.transform = `translate3d(${pointer.rx}px, ${pointer.ry}px, 0)`;
 }
@@ -235,6 +240,7 @@ const depthNum = $('#depth-num');
 const zoneName = $('#zone-name');
 const gaugeFill = $('#gauge-fill');
 const gaugeMarker = $('#gauge-marker');
+let gaugeTrackH = 0;
 const statP = $('#stat-pressure');
 const statT = $('#stat-temp');
 const statL = $('#stat-light');
@@ -249,7 +255,7 @@ function updateHud(d) {
     depthNum.textContent = key.toLocaleString();
     const f = gaugeFrac(d);
     gaugeFill.style.transform = `scaleY(${f})`;
-    gaugeMarker.style.transform = `translateY(${f * gaugeFill.parentElement.offsetHeight}px)`;
+    gaugeMarker.style.transform = `translateY(${f * gaugeTrackH}px)`;
     let zi = 0;
     ZONES.forEach(([, zd], i) => { if (d >= zd) zi = i; });
     if (d >= BOTTOM - 40) zi = ZONES.length;
@@ -276,10 +282,12 @@ function updateHud(d) {
 // active nav
 let activeIndex = -1;
 const navMap = { About: '#about', Education: '#about', Work: '#work', Projects: '#projects', Cats: '#projects', Contact: '#contact' };
-function updateActiveSection() {
-    const mid = innerHeight / 2;
+let sectionTops = [];
+function updateActiveSection(sy = window.scrollY) {
+    // section positions are cached (measureAnchors), so this never forces a layout mid-frame
+    const line = sy + innerHeight / 2;
     let idx = 0;
-    for (let i = 0; i < sections.length; i++) if (sections[i].getBoundingClientRect().top <= mid) idx = i;
+    for (let i = 0; i < sectionTops.length; i++) if (sectionTops[i] <= line) idx = i;
     if (idx === activeIndex) return;
     activeIndex = idx;
     const ch = sections[idx].dataset.chapter;
@@ -426,7 +434,8 @@ $('#sound').addEventListener('click', (e) => {
    ========================================================= */
 let renderer;
 try {
-    renderer = new THREE.WebGLRenderer({ canvas: $('#webgl'), antialias: false, powerPreference: 'high-performance' });
+    const early = window.__earlyGL && !window.__earlyGL.isContextLost() ? window.__earlyGL : undefined;
+    renderer = new THREE.WebGLRenderer({ canvas: $('#webgl'), context: early, antialias: false, powerPreference: 'high-performance' });
     if (!renderer.capabilities.isWebGL2) throw new Error('WebGL2 unavailable');
 } catch (err) {
     console.warn('WebGL unavailable, falling back to 2D.', err);
@@ -470,6 +479,11 @@ function finishLoading(withWorld, onReveal) {
     const done = () => {
         document.body.classList.remove('loading');
         loader && loader.remove();
+        // back from a GPU reset: return to where you were
+        try {
+            const back = sessionStorage.getItem('dive-scroll');
+            if (back !== null) { sessionStorage.removeItem('dive-scroll'); window.scrollTo(0, +back); }
+        } catch { /* fine */ }
         setupReveals();
         updateActiveSection();
         onReveal && onReveal();
@@ -490,6 +504,9 @@ function measureAnchors() {
         y: i === 0 ? 0 : clamp(s.offsetTop + s.offsetHeight / 2 - innerHeight / 2, 0, max),
         d: +s.dataset.depth,
     }));
+    sectionTops = sections.map((s) => s.getBoundingClientRect().top + window.scrollY);
+    gaugeTrackH = gaugeFill.parentElement.offsetHeight;
+    if (window.__measureRadar) window.__measureRadar();
 }
 measureAnchors();
 window.addEventListener('load', measureAnchors);
@@ -695,7 +712,17 @@ function initWorld() {
         if (loaderNum) loaderNum.textContent = Math.round(shown);
         if (loaderWater) loaderWater.style.transform = `scaleX(${shown / 100})`;
     }, 30);
-    const minTime = new Promise((r) => setTimeout(r, 1300));
+    // the loader stays up at least 1.3 s from when the page started loading (not from when the 3D side booted)
+    const minTime = new Promise((r) => setTimeout(r, Math.max(0, 1300 - performance.now())));
+    let shadersReady = false;
+    let contextLost = false;
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        contextLost = true;
+        try { sessionStorage.setItem('dive-scroll', String(window.scrollY)); } catch { /* fine */ }
+        setTimeout(() => location.reload(), 1500);
+    });
+    if (!new URLSearchParams(location.search).has('debug')) renderer.debug.checkShaderErrors = false;
     const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
     // Compile every shader and draw each depth once behind the loader, so nothing compiles mid-dive.
@@ -703,36 +730,78 @@ function initWorld() {
     // so it is compiled in the background after the page opens instead of holding up the loader.
     const lateCreature = creatures.find((c) => c.species === 'leviathan');
     function insideLate(o) { for (let x = o; x; x = x.parent) if (lateCreature && x === lateCreature.object) return true; return false; }
-    function compileLate() {
-        if (!lateCreature) return;
-        const o = lateCreature.object;
-        const was = o.visible;
-        o.visible = true;
-        renderer.setRenderTarget(composer.readBuffer);
-        try { (renderer.compileAsync ? renderer.compileAsync(o, camera, scene) : Promise.resolve(renderer.compile(o, camera, scene))).catch(() => {}); } catch { /* compiles on first use instead */ }
-        renderer.setRenderTarget(null);
-        o.visible = was;
-    }
+    // Objects whose shaders are still compiling in the background. They're kept hidden until ready:
+    // drawing one early forces a synchronous compile mid-frame, which on a slower GPU can stall for
+    // seconds (scroll fast enough to reach the leviathan early and the GPU could be reset).
+    const pendingObjs = new Set();
+    if (lateCreature) pendingObjs.add(lateCreature.object);
     function compileObject(o) {
+        pendingObjs.add(o);
         const was = o.visible;
         o.visible = true;
         renderer.setRenderTarget(composer.readBuffer);
-        try { (renderer.compileAsync ? renderer.compileAsync(o, camera, scene) : Promise.resolve(renderer.compile(o, camera, scene))).catch(() => {}); } catch { /* compiles on first use instead */ }
+        let p;
+        try { p = renderer.compileAsync ? renderer.compileAsync(o, camera, scene) : Promise.resolve(renderer.compile(o, camera, scene)); }
+        catch { p = Promise.resolve(); }
         renderer.setRenderTarget(null);
         o.visible = was;
+        return p.catch(() => {}).then(() => { pendingObjs.delete(o); });
+    }
+    function compileLate() {
+        if (lateCreature) compileObject(lateCreature.object);
+    }
+    // Compile each object and upload its textures, a little per frame, so nothing hitches when it appears.
+    async function preloadObjects(objs) {
+        await Promise.all(objs.map(compileObject));
+        for (const o of objs) {
+            await nextFrame();
+            const texs = new Set();
+            o.traverse((c) => [].concat(c.material || []).forEach((mt) => {
+                for (const k in mt) if (mt[k] && mt[k].isTexture) texs.add(mt[k]);
+                if (mt.uniforms) for (const k in mt.uniforms) { const v = mt.uniforms[k].value; if (v && v.isTexture) texs.add(v); }
+            }));
+            for (const tx of texs) { renderer.initTexture(tx); await nextFrame(); }
+            // draw it once into a tiny offscreen target: GPU drivers finish preparing a shader on its
+            // first real draw, which would otherwise land mid-dive as a hitch
+            if (!warmRT) warmRT = new THREE.WebGLRenderTarget(8, 8, { type: composer.readBuffer.texture.type });
+            const was = o.visible;
+            o.visible = true;
+            renderer.setRenderTarget(warmRT);
+            try { renderer.render(o, camera); } catch { /* drawn on first use instead */ }
+            renderer.setRenderTarget(null);
+            o.visible = was;
+            await nextFrame();
+        }
+    }
+    let warmRT = null;
+    // Fetch and decode the lazy project / cat images in the background, one at a time, so they don't
+    // decode (and stall a frame) the first time you scroll past them.
+    async function predecodeImages() {
+        for (const img of $$('main img[loading="lazy"]')) {
+            img.loading = 'eager';
+            try { await img.decode(); } catch { /* shown when it arrives */ }
+            await nextFrame();
+        }
     }
     async function warmUp() {
+        // (renderer.debug.checkShaderErrors stays on only with ?debug: the error check forces each
+        //  shader to finish compiling on the spot instead of in the driver's background threads)
         const hidden = [];
         scene.traverse((o) => { if (!o.visible && !insideLate(o)) { hidden.push(o); o.visible = true; } });
         if (lateCreature) lateCreature.object.visible = false;
         // compile against the composer's offscreen target: that's the shader variant actually used
         // (compiling for the canvas produces a different variant, which then compiles again mid-dive)
         renderer.setRenderTarget(composer.readBuffer);
-        try {
-            if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
-            else renderer.compile(scene, camera);
-        } catch { renderer.compile(scene, camera); }
+        let compiling;
+        try { compiling = renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera)); }
+        catch { compiling = Promise.resolve(renderer.compile(scene, camera)); }
         renderer.setRenderTarget(null);
+        // the GPU driver compiles in the background (the page has been painting its sections meanwhile)
+        try { await compiling; } catch { /* compiles on first use instead */ }
+        await priming;
+        hidden.forEach((o) => { o.visible = true; });
+        // upload every texture now, while the loader is still up
+        scene.traverse((o) => { [].concat(o.material || []).forEach((mt) => { for (const k in mt) { const v = mt[k]; if (v && v.isTexture) renderer.initTexture(v); } const un = mt.uniforms; if (un) for (const k in un) { const v = un[k].value; if (v && v.isTexture) renderer.initTexture(v); } }); });
         progress = 0.7;
         const t0 = performance.now();
         // heaviest scenes first, in case the time budget runs out on a slow GPU
@@ -748,6 +817,7 @@ function initWorld() {
             composer.render();
         }
         hidden.forEach((o) => { o.visible = false; });
+        shadersReady = true;
         progress = 0.85;
     }
     // Let the browser paint every section once while the loader still covers the page.
@@ -770,18 +840,29 @@ function initWorld() {
     }
 
     // the great white's model streams in during the loader; don't wait on it for more than a few seconds
+    // paint every section once behind the loader, starting right away: it needs nothing from the 3D world
+    const priming = nextFrame().then(primeDom).catch((err) => console.warn('dom prime skipped', err));
     const modelReady = Promise.race([loadModels('early'), new Promise((r) => setTimeout(r, 6000))]);
     Promise.all([heroTextReady, minTime, modelReady]).then(async () => {
         progress = 0.5;
         try { await warmUp(); } catch (err) { console.warn('warm-up skipped', err); }
-        try { await primeDom(); } catch (err) { console.warn('dom prime skipped', err); }
+        shadersReady = true;
         progress = 1;
         setTimeout(() => awaitDive(() => {
             clearInterval(counter);
             finishLoading(true, () => {
                 setTimeout(compileLate, 1200);
                 // the deep-sea models stream in after the page opens, and compile before you get down to them
-                setTimeout(() => loadModels('late').then((done) => done.forEach((c) => c && compileObject(c.object))), 2500);
+                setTimeout(() => {
+                    // hidden from the moment their models start arriving until their shaders are compiled
+                    const lateObjs = modelCreatures('late').map((c) => c.object);
+                    lateObjs.forEach((o) => pendingObjs.add(o));
+                    loadModels('late').then((done) => {
+                        const ok = done.filter(Boolean).map((c) => c.object);
+                        lateObjs.forEach((o) => { if (!ok.includes(o)) pendingObjs.delete(o); });   // failed: the built-in one stays
+                        return preloadObjects(ok);
+                    }).then(predecodeImages);
+                }, 2500);
                 diveStart = performance.now();
                 if (!REDUCED) {
                     const f = new THREE.Vector3(), r = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -900,12 +981,14 @@ function initWorld() {
 
     /* ---------- Sonar: creatures near you as blips (side view: up is shallower) ---------- */
     const radar = $('#radar');
+    let radarShown = !!radar.offsetParent;
+    window.__measureRadar = () => { radarShown = !!radar.offsetParent; };
     const rctx = radar.getContext('2d');
     const radarLabel = $('#radar-label');
     const RARITY_COLOR = { common: '#a3c4d6', uncommon: '#6ef2a0', rare: '#5fb0ff', epic: '#c58bff', legendary: '#ffcf5a' };
     let lastContacts = -1;
     function drawRadar(t) {
-        if (!radar.offsetParent) return;
+        if (!radarShown) return;
         const W = radar.width, cx = W / 2, cy = W / 2, R = W / 2 - 8;
         rctx.clearRect(0, 0, W, W);
         rctx.lineWidth = 1.5;
@@ -984,16 +1067,21 @@ function initWorld() {
     const fx = { shake: 0, roar: false };
 
     function tick() {
+        requestAnimationFrame(tick);
+        try { frame(); } catch (err) { if (!tick.warned) { tick.warned = true; console.error('frame error', err); } }
+    }
+    function frame() {
         const raw = clock.getDelta();
         const dt = Math.min(raw, 0.05);
         adaptQuality(raw);
         const t = clock.elapsedTime;
         U.uTime.value = t;
         finalPass.uniforms.uTime.value = t;
-        updateCursor();
-        updateActiveSection();
-
+        // read the scroll position first, before anything writes to the page this frame
         const sy = window.scrollY;
+        updateActiveSection(sy);
+        updateCursor();
+
         velocity += ((sy - lastScroll) / Math.max(dt, 0.001) - velocity) * 0.08;
         lastScroll = sy;
         const vn = REDUCED ? 0 : clamp(Math.abs(velocity) / 4000, 0, 1);
@@ -1064,8 +1152,8 @@ function initWorld() {
             sperm && sperm.object.visible && sperm.focus.distanceTo(camera.position) < 45);
         if ((++radarFrame & 1) === 0) drawRadar(t);
 
-        composer.render();
-        requestAnimationFrame(tick);
+        if (pendingObjs.size) creatures.forEach((c) => { if (pendingObjs.has(c.object)) c.object.visible = false; });
+        if (shadersReady && !contextLost) composer.render();
     }
     tick();
 }

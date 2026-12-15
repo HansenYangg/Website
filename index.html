@@ -19,9 +19,39 @@
         }
     }
     </script>
+    <!-- fetch the whole module graph and the first models in parallel, instead of one import at a time -->
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/EffectComposer.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/RenderPass.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/UnrealBloomPass.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/ShaderPass.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/OutputPass.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/Pass.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/MaskPass.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/shaders/CopyShader.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/shaders/OutputShader.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/shaders/LuminosityHighPassShader.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js" crossorigin>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js" crossorigin>
+    <link rel="modulepreload" href="js/main.js">
+    <link rel="modulepreload" href="js/creatures.js">
+    <link rel="modulepreload" href="js/environment.js">
+    <link rel="modulepreload" href="js/glsl.js">
+    <link rel="preload" href="models/greatwhite.glb" as="fetch" crossorigin>
+    <link rel="preload" href="models/hammerhead.glb" as="fetch" crossorigin>
+    <link rel="preload" href="models/manta.glb" as="fetch" crossorigin>
 </head>
 <body class="loading">
     <canvas id="webgl" aria-hidden="true"></canvas>
+    <script>
+        // Ask for the WebGL context (and start the title font) while the 3D code is still downloading,
+        // so the GPU side is set up in parallel; three.js picks this context up.
+        try {
+            window.__earlyGL = document.getElementById('webgl').getContext('webgl2', { alpha: true, depth: true, stencil: true, antialias: false,
+                premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false });
+        } catch (e) { /* three.js creates its own */ }
+        try { document.fonts.load('400 300px "Instrument Serif"'); } catch (e) {}
+    </script>
 
     <!-- Loader -->
     <div id="loader">

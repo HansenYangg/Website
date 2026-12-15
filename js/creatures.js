@@ -2550,6 +2550,7 @@ function addModelTo(group, U, url, motion, axis, mult = 1, opts = {}) {
 
 // Models that replace animals near the surface load behind the loader; deeper ones load afterwards.
 const MODEL_JOBS = [];
+export function modelCreatures(stage) { return MODEL_JOBS.filter((j) => j.stage === stage).map((j) => j.creature); }
 export function loadModels(stage) {
     return Promise.all(MODEL_JOBS.filter((j) => j.stage === stage).map((j) => j.run().then(() => j.creature).catch((err) => {
         console.warn('model unavailable, keeping the built-in ' + j.creature.species, err);
