@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Hansen Yang</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
-    <meta name="description" content="Hansen Yang — software engineer, UC Berkeley CS '27. Projects, experience, and contact.">
-    <meta name="theme-color" content="#03040a">
+    <meta name="description" content="Projects, experience, and contact.">
+    <meta name="theme-color" content="#04121f">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <script type="importmap">
     {
@@ -21,69 +21,93 @@
     </script>
 </head>
 <body class="loading">
-
     <canvas id="webgl" aria-hidden="true"></canvas>
 
     <!-- Loader -->
-    <div id="loader">
-        <div class="loader-inner">
-            <span class="loader-count"><span id="loader-num">0</span><sup>%</sup></span>
-            <span class="loader-label">loading</span>
+    <div id="loader" aria-hidden="true">
+        <div class="loader-orb">
+            <div class="loader-water" id="loader-water"><i></i><i></i></div>
+            <span class="loader-num" id="loader-num">0</span>
         </div>
-        <div class="loader-bar"><i id="loader-bar"></i></div>
+        <p class="loader-label">Preparing to dive</p>
     </div>
 
     <!-- Cursor -->
     <div class="cursor" aria-hidden="true">
-        <div class="cursor-ring"><span class="cursor-label"></span></div>
         <div class="cursor-dot"></div>
+        <div class="cursor-ring"><span class="cursor-label"></span></div>
     </div>
 
     <!-- Top bar -->
     <header class="topbar">
-        <a href="#top" class="brand magnetic" data-cursor>
+        <a href="#top" class="brand" data-cursor>
             <span class="brand-mark">HY</span>
             <span class="brand-name">Hansen Yang</span>
         </a>
-        <div class="topbar-meta">
-            <span class="pulse"></span>
-            <span>Berkeley, CA · <span id="clock">--:--</span></span>
-        </div>
         <nav class="topnav">
             <a href="#about" data-cursor>About</a>
             <a href="#work" data-cursor>Work</a>
             <a href="#projects" data-cursor>Projects</a>
             <a href="#contact" data-cursor>Contact</a>
         </nav>
+        <button class="sound-toggle" id="sound" aria-pressed="false" data-cursor>
+            <span class="sound-bars"><i></i><i></i><i></i><i></i></span><span class="sound-text">Sound off</span>
+        </button>
     </header>
 
-    <!-- Chapter rail -->
-    <aside class="rail" aria-label="Chapters">
-        <ol id="rail"></ol>
-        <div class="rail-coords" id="coords">0.000 LY</div>
+    <!-- Depth gauge -->
+    <aside class="gauge" aria-label="Depth">
+        <div class="gauge-track">
+            <div class="gauge-fill" id="gauge-fill"></div>
+            <div class="gauge-marker" id="gauge-marker"></div>
+            <ol class="gauge-zones" id="gauge-zones"></ol>
+        </div>
     </aside>
+    <div class="gauge-hud" aria-live="off">
+        <div class="gauge-depth"><span id="depth-num">0</span><small>m</small></div>
+        <div class="gauge-zone" id="zone-name">Sunlight zone</div>
+        <dl class="gauge-stats">
+            <div><dt>Pressure</dt><dd id="stat-pressure">1 atm</dd></div>
+            <div><dt>Temp</dt><dd id="stat-temp">22°C</dd></div>
+            <div><dt>Light</dt><dd id="stat-light">100%</dd></div>
+        </dl>
+    </div>
+
+    <!-- Field log -->
+    <button class="logbook-btn" id="logbook-btn" data-cursor>
+        <span class="logbook-icon"></span>
+        <span>Field log</span>
+        <b id="logbook-count">0/17</b>
+    </button>
+    <div class="logbook" id="logbook" aria-hidden="true">
+        <div class="logbook-head">
+            <h3>Field log</h3>
+            <p>Species you've spotted on your dives. Rarer ones live deeper.</p>
+            <button class="logbook-close" id="logbook-close" aria-label="Close" data-cursor>×</button>
+        </div>
+        <ol class="logbook-list" id="logbook-list"></ol>
+    </div>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
 
     <main>
-        <!-- 00 Hero -->
-        <section class="chapter hero" id="top" data-cam="hero" data-chapter="Intro">
+        <!-- Surface -->
+        <section class="chapter hero" id="top" data-depth="0" data-chapter="Surface">
             <h1 class="sr-only">Hansen Yang</h1>
             <div class="hero-meta">
                 <p class="eyebrow hero-reveal">Software Engineer — UC Berkeley CS ’27</p>
             </div>
-            <div class="scroll-cue hero-reveal"><span>Scroll</span><i></i></div>
-            <p class="hero-hint hero-reveal">(try moving your cursor over the name)</p>
+            <div class="scroll-cue hero-reveal"><span>Scroll to dive</span><i></i></div>
+            <p class="hero-hint hero-reveal">(try moving your cursor through the water)</p>
         </section>
 
-        <!-- 01 About -->
-        <section class="chapter left section-intro" id="about" data-cam="" data-chapter="About">
-            <div class="intro-block">
-                <h2 class="split mega"><em>About</em></h2>
-            </div>
+        <!-- About -->
+        <section class="chapter left section-intro" id="about" data-depth="70" data-chapter="About">
+            <div class="intro-block"><h2 class="split mega"><em>About</em></h2></div>
         </section>
 
-        <section class="chapter left" data-cam="tracy" data-chapter="About">
+        <section class="chapter left" data-depth="130" data-chapter="About">
             <article class="panel">
-                <img class="avatar" src="images/Screenshot 2025-12-22 162304.png" alt="Hansen Yang">
+                <img class="avatar" src="images/avatar.png" alt="Hansen Yang">
                 <h2 class="split">From Tracy to <em>Berkeley</em></h2>
                 <p class="lead">Hi! I'm Hansen</p>
                 <p>Growing up I've lived in a small city called Tracy for the majority of my life, and I'm now currently a student at <span class="hl-gold">UC Berkeley</span> studying Computer Science with a minor in Data Science!</p>
@@ -92,8 +116,7 @@
             </article>
         </section>
 
-        <!-- 02 The spark -->
-        <section class="chapter right" data-cam="spark" data-chapter="About">
+        <section class="chapter right" data-depth="190" data-chapter="About">
             <article class="panel">
                 <h2 class="split">How I got into <em>CS</em></h2>
                 <p>Prior to college I had actually never written a line of code in my life... but I chose to pursue computer science nonetheless because I always had a deep interest in computers.</p>
@@ -102,14 +125,12 @@
             </article>
         </section>
 
-        <!-- 02 Education -->
-        <section class="chapter left section-intro" data-cam="" data-chapter="Education">
-            <div class="intro-block">
-                <h2 class="split mega"><em>Education</em></h2>
-            </div>
+        <!-- Education -->
+        <section class="chapter left section-intro" data-depth="300" data-chapter="Education">
+            <div class="intro-block"><h2 class="split mega"><em>Education</em></h2></div>
         </section>
 
-        <section class="chapter left" data-cam="berkeley" data-chapter="Education">
+        <section class="chapter left" data-depth="420" data-chapter="Education">
             <article class="panel">
                 <h2 class="split">UC <em>Berkeley</em></h2>
                 <div class="job-meta"><span>B.A. Computer Science, Minor in Data Science</span><span>Class of 2027</span></div>
@@ -123,14 +144,12 @@
             </article>
         </section>
 
-        <!-- 03 Work -->
-        <section class="chapter right section-intro" id="work" data-cam="" data-chapter="Work">
-            <div class="intro-block">
-                <h2 class="split mega"><em>Experience</em></h2>
-            </div>
+        <!-- Work -->
+        <section class="chapter right section-intro" id="work" data-depth="650" data-chapter="Work">
+            <div class="intro-block"><h2 class="split mega"><em>Experience</em></h2></div>
         </section>
 
-        <section class="chapter right" data-cam="adobe" data-chapter="Work">
+        <section class="chapter right" data-depth="900" data-chapter="Work">
             <article class="panel job">
                 <h2 class="split company">Adobe</h2>
                 <div class="job-meta"><span>Software Engineer Intern</span><span>May — Aug 2026 · Seattle</span></div>
@@ -139,7 +158,7 @@
             </article>
         </section>
 
-        <section class="chapter left" data-cam="solace" data-chapter="Work">
+        <section class="chapter left" data-depth="1300" data-chapter="Work">
             <article class="panel job">
                 <h2 class="split company">Solace</h2>
                 <div class="job-meta"><span>Founding Engineer</span><span>Aug — Dec 2025</span></div>
@@ -150,7 +169,7 @@
             </article>
         </section>
 
-        <section class="chapter right" data-cam="edusync" data-chapter="Work">
+        <section class="chapter right" data-depth="1750" data-chapter="Work">
             <article class="panel job">
                 <h2 class="split company">EduSync</h2>
                 <div class="job-meta"><span>AI Engineer Intern</span><span>Jun — Aug 2025</span></div>
@@ -161,7 +180,7 @@
             </article>
         </section>
 
-        <section class="chapter left" data-cam="superintro" data-chapter="Work">
+        <section class="chapter left" data-depth="2200" data-chapter="Work">
             <article class="panel job">
                 <h2 class="split company">SuperIntro</h2>
                 <div class="job-meta"><span>Software Engineer Intern</span><span>Nov 2024 — Jan 2025</span></div>
@@ -171,7 +190,7 @@
             </article>
         </section>
 
-        <section class="chapter right" data-cam="inquest" data-chapter="Work">
+        <section class="chapter right" data-depth="2650" data-chapter="Work">
             <article class="panel job">
                 <h2 class="split company">InQuest AI</h2>
                 <div class="job-meta"><span>Software Engineer Intern</span><span>Oct — Nov 2024</span></div>
@@ -180,15 +199,14 @@
             </article>
         </section>
 
-        <!-- 04 Projects -->
-        <section class="chapter left projects-intro" id="projects" data-cam="projects" data-chapter="Projects">
-            <div class="intro-block">
-                <h2 class="split mega"><em>Projects</em></h2>
-            </div>
+        <!-- Projects -->
+        <section class="chapter left section-intro" id="projects" data-depth="3150" data-chapter="Projects">
+            <div class="intro-block"><h2 class="split mega"><em>Projects</em></h2></div>
         </section>
 
-        <section class="chapter left project" data-cam="projects" data-chapter="Projects" data-img="images/tex/jynx.jpg" data-fit="contain" data-link="https://jynxed.me">
+        <section class="chapter left project" data-depth="3500" data-chapter="Projects">
             <article class="panel">
+                <a class="shot" href="https://jynxed.me" target="_blank" rel="noopener" data-cursor="open"><img src="images/tex/jynx.jpg" alt="Jynx" loading="lazy" decoding="async"></a>
                 <p class="eyebrow">Nov 2026 — Present</p>
                 <h3 class="split">Jynx</h3>
                 <p class="proj-sub">ML-based Word Association</p>
@@ -198,8 +216,9 @@
             </article>
         </section>
 
-        <section class="chapter left project" data-cam="projects" data-chapter="Projects" data-img="images/tex/new_presentify.jpg" data-link="https://drive.google.com/file/d/1QmZhbp-Fcm_T9cV21sDK7jhVOrNceKrV/view">
+        <section class="chapter right project" data-depth="3850" data-chapter="Projects">
             <article class="panel">
+                <a class="shot" href="https://drive.google.com/file/d/1QmZhbp-Fcm_T9cV21sDK7jhVOrNceKrV/view" target="_blank" rel="noopener" data-cursor="open"><img src="images/tex/new_presentify.jpg" alt="Presentify" loading="lazy" decoding="async"></a>
                 <p class="eyebrow">Jun — Jul 2025</p>
                 <h3 class="split">Presentify</h3>
                 <p class="proj-sub">AI PowerPoint Generator</p>
@@ -209,8 +228,9 @@
             </article>
         </section>
 
-        <section class="chapter left project" data-cam="projects" data-chapter="Projects" data-img="images/tex/mysolace.jpg" data-link="https://github.com/HansenYangg/Solace">
+        <section class="chapter left project" data-depth="4200" data-chapter="Projects">
             <article class="panel">
+                <a class="shot" href="https://github.com/HansenYangg/Solace" target="_blank" rel="noopener" data-cursor="open"><img src="images/tex/mysolace.jpg" alt="MySolace" loading="lazy" decoding="async"></a>
                 <p class="eyebrow">Jul 2025</p>
                 <h3 class="split">MySolace</h3>
                 <p class="proj-sub">Voice-to-Voice Mental Wellness AI Companion</p>
@@ -220,8 +240,9 @@
             </article>
         </section>
 
-        <section class="chapter left project" data-cam="projects" data-chapter="Projects" data-img="images/tex/new_speechly.jpg" data-link="https://speechly.me">
+        <section class="chapter right project" data-depth="4550" data-chapter="Projects">
             <article class="panel">
+                <a class="shot" href="https://speechly.me" target="_blank" rel="noopener" data-cursor="open"><img src="images/tex/new_speechly.jpg" alt="Speechly" loading="lazy" decoding="async"></a>
                 <p class="eyebrow">Oct 2024 — Jan 2025</p>
                 <h3 class="split">Speechly</h3>
                 <p class="proj-sub">AI-Powered Public Speaking Platform</p>
@@ -234,8 +255,9 @@
             </article>
         </section>
 
-        <section class="chapter left project" data-cam="projects" data-chapter="Projects" data-img="images/tex/new_offlinegpt.jpg" data-link="https://github.com/HansenYangg/OfflineGPT">
+        <section class="chapter left project" data-depth="4900" data-chapter="Projects">
             <article class="panel">
+                <a class="shot" href="https://github.com/HansenYangg/OfflineGPT" target="_blank" rel="noopener" data-cursor="open"><img src="images/tex/new_offlinegpt.jpg" alt="OfflineGPT" loading="lazy" decoding="async"></a>
                 <p class="eyebrow">Oct — Dec 2024</p>
                 <h3 class="split">OfflineGPT</h3>
                 <p class="proj-sub">Software to Use LLMs Offline</p>
@@ -245,8 +267,9 @@
             </article>
         </section>
 
-        <section class="chapter left project" data-cam="projects" data-chapter="Projects" data-img="images/tex/new_unplugged.jpg" data-link="https://github.com/HansenYangg/Unplugged">
+        <section class="chapter right project" data-depth="5250" data-chapter="Projects">
             <article class="panel">
+                <a class="shot" href="https://github.com/HansenYangg/Unplugged" target="_blank" rel="noopener" data-cursor="open"><img src="images/tex/new_unplugged.jpg" alt="Unplugged" loading="lazy" decoding="async"></a>
                 <p class="eyebrow">Oct — Nov 2024</p>
                 <h3 class="split">Unplugged</h3>
                 <p class="proj-sub">Cross-Platform Offline LLM App</p>
@@ -256,8 +279,9 @@
             </article>
         </section>
 
-        <section class="chapter left project" data-cam="projects" data-chapter="Projects" data-img="images/tex/new_chatcentral.jpg" data-link="https://hansensllmchatter.netlify.app/">
+        <section class="chapter left project" data-depth="5600" data-chapter="Projects">
             <article class="panel">
+                <a class="shot" href="https://hansensllmchatter.netlify.app/" target="_blank" rel="noopener" data-cursor="open"><img src="images/tex/new_chatcentral.jpg" alt="ChatCentral" loading="lazy" decoding="async"></a>
                 <p class="eyebrow">Sep 2024</p>
                 <h3 class="split">ChatCentral</h3>
                 <p class="proj-sub">Interactive LLM Chat Interface</p>
@@ -267,8 +291,9 @@
             </article>
         </section>
 
-        <section class="chapter left project" data-cam="projects" data-chapter="Projects" data-img="images/tex/new_worldgen.jpg" data-link="https://drive.google.com/file/d/1WCgwiBbuCBG9L02ny1bw6doXQ-FUcuaZ/view">
+        <section class="chapter right project" data-depth="5950" data-chapter="Projects">
             <article class="panel">
+                <a class="shot" href="https://drive.google.com/file/d/1WCgwiBbuCBG9L02ny1bw6doXQ-FUcuaZ/view" target="_blank" rel="noopener" data-cursor="open"><img src="images/tex/new_worldgen.jpg" alt="World Generation" loading="lazy" decoding="async"></a>
                 <p class="eyebrow">Apr 2024</p>
                 <h3 class="split">World Generation</h3>
                 <p class="proj-sub">Interactive 2D Game</p>
@@ -278,14 +303,12 @@
             </article>
         </section>
 
-        <!-- 05 Cats -->
-        <section class="chapter left section-intro" data-cam="" data-chapter="Cats">
-            <div class="intro-block">
-                <h2 class="split mega"><em>Cats</em></h2>
-            </div>
+        <!-- Cats -->
+        <section class="chapter left section-intro" data-depth="6700" data-chapter="Cats">
+            <div class="intro-block"><h2 class="split mega"><em>Cats</em></h2></div>
         </section>
 
-        <section class="chapter right" data-cam="cats" data-chapter="Cats">
+        <section class="chapter right" data-depth="7600" data-chapter="Cats">
             <article class="panel">
                 <h2 class="split">feat. Pucca &amp; <em>Baki</em></h2>
                 <p>I also quite like cats, I have two named Pucca and Baki. Here are some pictures of them :)</p>
@@ -298,8 +321,8 @@
             </article>
         </section>
 
-        <!-- 06 Contact -->
-        <section class="chapter contact" id="contact" data-cam="blackhole" data-chapter="Contact">
+        <!-- Contact: the sea floor -->
+        <section class="chapter contact" id="contact" data-depth="10935" data-chapter="Contact">
             <div class="contact-inner">
                 <h2 class="split mega">Get in <em>touch</em></h2>
                 <p class="contact-sub">Feel free to reach out if you'd like to connect!</p>
@@ -309,6 +332,7 @@
                     <a href="https://github.com/HansenYangg" target="_blank" rel="noopener" class="btn ghost magnetic" data-cursor>GitHub ↗</a>
                     <a href="https://x.com/hansennlol" target="_blank" rel="noopener" class="btn ghost magnetic" data-cursor>X / Twitter ↗</a>
                 </div>
+                <button class="resurface" id="resurface" data-cursor>↑ Resurface</button>
             </div>
         </section>
     </main>
@@ -321,7 +345,6 @@
 
     <!-- Safety net: if the 3D engine can't start, show the site anyway -->
     <script>
-        // (gives a slow machine extra time once the engine has visibly started booting)
         function safetyNet(final) {
             if (window.__worldReady) return;
             if (!final && window.__worldStarted) { setTimeout(function () { safetyNet(true); }, 13000); return; }
@@ -333,6 +356,6 @@
     </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
-    <script type="module" src="script.js"></script>
+    <script type="module" src="js/main.js"></script>
 </body>
 </html>
