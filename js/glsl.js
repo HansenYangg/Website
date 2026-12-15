@@ -76,6 +76,7 @@ uniform vec3 uLampDir;
 uniform float uLamp;
 uniform vec4 uBeast; // xyz: position of the leviathan's glowing maw, w: intensity
 uniform float uBeastSelf; // 1 on the leviathan itself, so its own glow doesn't wash it out
+uniform float uHide;      // 0..1: dissolves a creature into the water as you leave its depth range
 ${CAUSTIC}
 float depthAt(float y){ return max(0.0, -y * 12.0); }
 float sunAt(float y){ return exp(-depthAt(y) / 170.0); }
@@ -107,10 +108,10 @@ vec3 shadeWater(vec3 albedo, vec3 n, vec3 wp){
 vec3 fogWater(vec3 c, vec3 wp){
   float d = length(wp - cameraPosition);
   float f = 1.0 - exp(-uFogDensity * uFogDensity * d * d);
-  return mix(c, uFogColor, clamp(f, 0.0, 1.0));
+  return mix(c, uFogColor, clamp(max(f, uHide), 0.0, 1.0));
 }
 float fogAmount(vec3 wp){
   float d = length(wp - cameraPosition);
-  return clamp(1.0 - exp(-uFogDensity * uFogDensity * d * d), 0.0, 1.0);
+  return clamp(max(1.0 - exp(-uFogDensity * uFogDensity * d * d), uHide), 0.0, 1.0);
 }
 `;

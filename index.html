@@ -24,12 +24,44 @@
     <canvas id="webgl" aria-hidden="true"></canvas>
 
     <!-- Loader -->
-    <div id="loader" aria-hidden="true">
-        <div class="loader-orb">
-            <div class="loader-water" id="loader-water"><i></i><i></i></div>
-            <span class="loader-num" id="loader-num">0</span>
+    <div id="loader">
+        <div class="lw-surface" aria-hidden="true"><i></i><i></i></div>
+        <div class="ld-rays" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="ld-motes" aria-hidden="true" id="ld-motes"></div>
+        <div class="lw-bubbles" aria-hidden="true" id="lw-bubbles"></div>
+        <div class="lw-center">
+            <div class="lw-jelly" aria-hidden="true">
+                <div class="lw-glow"></div>
+                <svg viewBox="0 0 200 300">
+                    <defs>
+                        <radialGradient id="lwBell" cx="50%" cy="35%" r="60%">
+                            <stop offset="0" stop-color="#d8fbff" stop-opacity="0.95"/>
+                            <stop offset="0.45" stop-color="#7fdcff" stop-opacity="0.5"/>
+                            <stop offset="1" stop-color="#3a8fd0" stop-opacity="0.08"/>
+                        </radialGradient>
+                        <linearGradient id="lwTent" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0" stop-color="#bff4ff" stop-opacity="0.85"/>
+                            <stop offset="1" stop-color="#7fdcff" stop-opacity="0"/>
+                        </linearGradient>
+                    </defs>
+                    <g class="lw-tentacles" fill="none" stroke="url(#lwTent)" stroke-linecap="round">
+                        <path class="t1" d="M60 108 C54 150 72 180 60 220 C50 252 62 276 58 296" stroke-width="2"/>
+                        <path class="t2" d="M80 112 C88 156 70 190 84 230 C94 262 80 282 86 298" stroke-width="1.6"/>
+                        <path class="t3" d="M100 114 C96 160 110 196 98 236 C90 266 104 284 100 300" stroke-width="2.4"/>
+                        <path class="t4" d="M120 112 C112 156 130 190 116 230 C106 262 120 282 114 298" stroke-width="1.6"/>
+                        <path class="t5" d="M140 108 C146 150 128 180 140 220 C150 252 138 276 142 296" stroke-width="2"/>
+                        <path class="t6" d="M92 112 C84 140 98 160 90 186" stroke-width="5" stroke-opacity="0.6"/>
+                        <path class="t7" d="M108 112 C116 140 102 160 110 186" stroke-width="5" stroke-opacity="0.6"/>
+                    </g>
+                    <g class="lw-bell">
+                        <path d="M22 104 C22 30 178 30 178 104 C164 112 152 106 140 112 C128 106 114 114 100 108 C86 114 72 106 60 112 C48 106 36 112 22 104 Z" fill="url(#lwBell)" stroke="#c9f6ff" stroke-opacity="0.75" stroke-width="1.4"/>
+                        <path d="M70 70 C78 56 92 56 98 70 M102 70 C108 56 122 56 130 70" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round"/>
+                        <path d="M40 96 C70 82 130 82 160 96" fill="none" stroke="#e6fcff" stroke-opacity="0.35" stroke-width="1"/>
+                    </g>
+                </svg>
+            </div>
+            <p class="ld-label">Loading</p>
         </div>
-        <p class="loader-label">Preparing to dive</p>
     </div>
 
     <!-- Cursor -->
@@ -64,6 +96,10 @@
         </div>
     </aside>
     <div class="gauge-hud" aria-live="off">
+        <div class="radar-wrap" aria-hidden="true">
+            <canvas class="radar" id="radar" width="232" height="232"></canvas>
+            <span class="radar-label" id="radar-label">Sonar · 0 contacts</span>
+        </div>
         <div class="gauge-depth"><span id="depth-num">0</span><small>m</small></div>
         <div class="gauge-zone" id="zone-name">Sunlight zone</div>
         <dl class="gauge-stats">
@@ -83,11 +119,14 @@
         <div class="logbook-head">
             <h3>Field log</h3>
             <p>Species you've spotted on your dives. Rarer ones live deeper.</p>
+            <div class="logbook-progress"><i id="logbook-bar"></i></div>
             <button class="logbook-close" id="logbook-close" aria-label="Close" data-cursor>×</button>
         </div>
         <ol class="logbook-list" id="logbook-list"></ol>
     </div>
     <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div class="zone-banner" id="zone-banner" aria-live="polite"><small>Entering</small><strong></strong><span class="zb-range"></span><span class="zb-fact"></span></div>
+    <div class="pings" id="pings" aria-hidden="true"></div>
 
     <main>
         <!-- Surface -->
@@ -332,6 +371,7 @@
                     <a href="https://github.com/HansenYangg" target="_blank" rel="noopener" class="btn ghost magnetic" data-cursor>GitHub ↗</a>
                     <a href="https://x.com/hansennlol" target="_blank" rel="noopener" class="btn ghost magnetic" data-cursor>X / Twitter ↗</a>
                 </div>
+                <p class="dive-summary" id="dive-summary"></p>
                 <button class="resurface" id="resurface" data-cursor>↑ Resurface</button>
             </div>
         </section>
@@ -346,7 +386,7 @@
     <!-- Safety net: if the 3D engine can't start, show the site anyway -->
     <script>
         function safetyNet(final) {
-            if (window.__worldReady) return;
+            if (window.__worldReady || window.__engineReady) return;
             if (!final && window.__worldStarted) { setTimeout(function () { safetyNet(true); }, 13000); return; }
             document.body.classList.add('no-webgl');
             document.body.classList.remove('loading');

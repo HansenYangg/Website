@@ -8,13 +8,14 @@ import {
     M_PER_UNIT, FLOOR_Y, waterColor, makeBackdrop, makeSurface, makeLightShafts,
     makeMarineSnow, makePlankton, makeBubbles, makeHeroText, makeSeaFloor,
 } from './environment.js';
-import { SPECIES, buildCreatures } from './creatures.js';
+import { SPECIES, buildCreatures, collisionBodies } from './creatures.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
 const isNarrow = () => innerWidth < 860;
@@ -35,6 +36,7 @@ const sections = $$('.chapter');
 
 // split headings into words for the reveal
 $$('.split').forEach((el) => {
+    const chars = el.classList.contains('mega');
     const wrap = (node) => {
         [...node.childNodes].forEach((c) => {
             if (c.nodeType === 3) {
@@ -43,7 +45,9 @@ $$('.split').forEach((el) => {
                     if (!part) return;
                     if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(part)); return; }
                     const w = document.createElement('span'); w.className = 'w';
-                    const i = document.createElement('span'); i.textContent = part;
+                    const i = document.createElement('span');
+                    if (chars) [...part].forEach((ch) => { const c = document.createElement('span'); c.className = 'ch'; c.textContent = ch; i.appendChild(c); });
+                    else i.textContent = part;
                     w.appendChild(i); frag.appendChild(w);
                 });
                 c.replaceWith(frag);
@@ -78,6 +82,30 @@ $$('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => {
     scrollToY(y);
 }));
 $('#resurface').addEventListener('click', () => scrollToY(0, 5200));
+
+// depth stamps: each panel notes the depth it was logged at
+sections.forEach((sec) => {
+    const panel = $('.panel', sec);
+    if (!panel) return;
+    const stamp = document.createElement('span');
+    stamp.className = 'depth-stamp';
+    stamp.innerHTML = `<i></i>${(+sec.dataset.depth).toLocaleString()} m`;
+    panel.prepend(stamp);
+});
+
+// click: a sonar ping where you clicked
+const pings = $('#pings');
+window.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('a, button')) return;
+    for (let k = 0; k < 2; k++) {
+        const r = document.createElement('span');
+        r.className = 'ping';
+        r.style.left = `${e.clientX}px`;
+        r.style.top = `${e.clientY}px`;
+        pings.appendChild(r);
+        setTimeout(() => r.remove(), 1400);
+    }
+}, { passive: true });
 
 // cursor
 const cursor = $('.cursor');
@@ -139,9 +167,12 @@ function renderLog() {
             <span class="sp-name">${seen ? s.name : '? ? ?'}</span>
             <span class="sp-depth">${seen ? `Sighted at ${d.toLocaleString()} m` : s.range}</span>
             <span class="sp-rarity r-${s.rarity}">${s.rarity}</span>
+            ${seen && s.fact ? `<span class="sp-fact">${s.fact}</span>` : ''}
         </li>`;
     }).join('');
-    $('#logbook-count').textContent = `${Object.keys(discovered).length}/${SPECIES.length}`;
+    const found = Object.keys(discovered).length;
+    $('#logbook-count').textContent = `${found}/${SPECIES.length}`;
+    $('#logbook-bar').style.transform = `scaleX(${found / SPECIES.length})`;
 }
 renderLog();
 const toggleLog = (open) => { logbook.classList.toggle('open', open); logbook.setAttribute('aria-hidden', String(!open)); };
@@ -171,6 +202,31 @@ function discover(id, depth) {
 
 // depth gauge
 const ZONES = [['Sunlight', 0], ['Twilight', 200], ['Midnight', 1000], ['Abyssal', 4000], ['Hadal', 6000]];
+const ZONE_INFO = [
+    { name: 'The Sunlight Zone', range: '0 – 200 m', fact: 'Where 90% of ocean life lives.' },
+    { name: 'The Twilight Zone', range: '200 – 1,000 m', fact: 'Sunlight fades to almost nothing.' },
+    { name: 'The Midnight Zone', range: '1,000 – 4,000 m', fact: 'From here down, the only light is alive.' },
+    { name: 'The Abyss', range: '4,000 – 6,000 m', fact: 'Near freezing, crushing pressure, total darkness.' },
+    { name: 'The Hadal Zone', range: '6,000 – 11,000 m', fact: 'The trenches. Deeper than Everest is tall.' },
+    { name: 'Challenger Deep', range: '10,935 m', fact: 'The deepest point in any ocean.' },
+];
+const banner = $('#zone-banner');
+let bannerZone = 0;
+let bannerTimer = 0;
+function showZone(i) {
+    const z = ZONE_INFO[i];
+    $('strong', banner).textContent = z.name;
+    $('.zb-range', banner).textContent = z.range;
+    $('.zb-fact', banner).textContent = z.fact;
+    // appear on the side that isn't covered by a panel
+    const sec = sections[Math.max(0, activeIndex)];
+    banner.classList.toggle('right', !!sec && sec.classList.contains('left') && !sec.classList.contains('section-intro'));
+    banner.classList.remove('show');
+    void banner.offsetWidth;
+    banner.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => banner.classList.remove('show'), 3800);
+}
 const gaugeFrac = (d) => Math.sqrt(clamp(d / BOTTOM, 0, 1));
 $('#gauge-zones').innerHTML = ZONES.map(([n, d]) => `<li style="top:${gaugeFrac(d) * 100}%">${n}</li>`).join('')
     + `<li style="top:100%">Challenger Deep</li>`;
@@ -183,6 +239,9 @@ const statP = $('#stat-pressure');
 const statT = $('#stat-temp');
 const statL = $('#stat-light');
 let lastHud = '';
+let lastDeep = '';
+let summaryShown = false;
+let diveStart = performance.now();
 function updateHud(d) {
     const key = Math.round(d);
     if (String(key) === lastHud) return;
@@ -195,6 +254,17 @@ function updateHud(d) {
     ZONES.forEach(([, zd], i) => { if (d >= zd) zi = i; });
     if (d >= BOTTOM - 40) zi = ZONES.length;
     zoneEls.forEach((el, i) => el.classList.toggle('active', i === zi));
+    if (zi !== bannerZone && window.__worldReady !== undefined && !document.body.classList.contains('loading')) { bannerZone = zi; showZone(zi); }
+    // panels glow a little more the deeper you go
+    const deep = smooth(150, 4000, d).toFixed(2);
+    if (deep !== lastDeep) { lastDeep = deep; document.documentElement.style.setProperty('--deep', deep); }
+    // the dive summary at the bottom
+    if (zi === ZONES.length && !summaryShown) {
+        summaryShown = true;
+        const secs = Math.round((performance.now() - diveStart) / 1000);
+        const mm = String(Math.floor(secs / 60)).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
+        $('#dive-summary').innerHTML = `Dive time <b>${mm}:${ss}</b> · <b>${Object.keys(discovered).length}/${SPECIES.length}</b> species logged`;
+    }
     zoneName.textContent = zi === ZONES.length ? 'The bottom' : `${ZONES[zi][0]} zone`;
     statP.textContent = `${Math.round(1 + d / 10.06).toLocaleString()} atm`;
     const temp = d < 200 ? 22 - d * 0.05 : d < 1000 ? 12 - (d - 200) * 0.01 : d < 4000 ? 4 - (d - 1000) * 0.00083 : 1.5 + (d - 4000) * 0.00012;
@@ -222,7 +292,8 @@ function setupReveals() {
     $$('.chapter:not(.hero)').forEach((sec) => {
         const panel = $('.panel, .intro-block, .contact-inner', sec);
         if (!panel) return;
-        const words = $$('.split .w > span', panel);
+        const chars = $$('.split.mega .ch', panel);
+        const words = chars.length ? [] : $$('.split .w > span', panel);
         const rest = [...panel.children].filter((c) => !c.classList.contains('split') && !c.querySelector('.split'));
         const tl = gsap.timeline({
             scrollTrigger: { trigger: sec, start: 'top 72%', end: 'bottom 20%', toggleActions: 'play reverse play reverse' },
@@ -230,6 +301,8 @@ function setupReveals() {
         });
         if (panel.classList.contains('panel')) tl.fromTo(panel, { opacity: 0, y: 110, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 1.5 }, 0);
         if (words.length) tl.fromTo(words, { yPercent: 115, rotate: 4 }, { yPercent: 0, rotate: 0, duration: 1.3, stagger: 0.06 }, 0.1);
+        // big titles rise letter by letter in a wave
+        if (chars.length) tl.fromTo(chars, { yPercent: 120, rotate: 10 }, { yPercent: 0, rotate: 0, duration: 1.4, ease: 'expo.out', stagger: { each: 0.035, from: 'start' } }, 0.05);
         if (rest.length) tl.fromTo(rest, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 1.1, stagger: 0.05 }, 0.25);
     });
 }
@@ -238,7 +311,7 @@ function setupReveals() {
    Sound (synthesised, off by default)
    ========================================================= */
 const sound = (() => {
-    let ctx = null, master, rumbleLP, hiss, hissGain, delay, on = false, lastPing = 0, lastWhale = -30;
+    let ctx = null, master, rumbleLP, hiss, hissGain, delay, on = false, lastPing = 0, lastWhale = -30, nextClick = 0;
     function noiseBuffer(brown) {
         const b = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
         const d = b.getChannelData(0);
@@ -287,11 +360,17 @@ const sound = (() => {
             master.gain.linearRampToValueAtTime(on ? 0.6 : 0, ctx.currentTime + 0.8);
             return on;
         },
-        update(depth, t, whaleNear) {
+        update(depth, t, whaleNear, spermNear) {
             if (!on) return;
             rumbleLP.frequency.setTargetAtTime(lerp(900, 110, smooth(0, 4000, depth)), ctx.currentTime, 0.4);
             hissGain.gain.setTargetAtTime(0.03 * (1 - smooth(0, 250, depth)), ctx.currentTime, 0.4);
             if (depth > 900 && t - lastPing > 6.5) { lastPing = t; blip(1320, 1.1, 0.08, 'sine', true); }
+            // sperm whale echolocation: trains of sharp clicks
+            if (spermNear && t > nextClick) {
+                const n = 4 + Math.floor(Math.random() * 6);
+                for (let k = 0; k < n; k++) setTimeout(() => blip(2600 + Math.random() * 400, 0.025, 0.09, 'square'), k * (90 + Math.random() * 40));
+                nextClick = t + 1.6 + Math.random() * 2.2;
+            }
             if (whaleNear && t - lastWhale > 22) {
                 lastWhale = t;
                 const o = ctx.createOscillator(); o.type = 'sawtooth';
@@ -352,6 +431,37 @@ try {
 } catch (err) {
     console.warn('WebGL unavailable, falling back to 2D.', err);
     renderer = null;
+}
+
+/* ---------- Loader: motes, dive checklist, and the dive buttons ---------- */
+(function makeMotes() {
+    const box = $('#ld-motes');
+    if (!box) return;
+    for (let i = 0; i < 46; i++) {
+        const m = document.createElement('span');
+        const size = 1.5 + Math.random() * 3;
+        m.style.cssText = `left:${Math.random() * 100}%;bottom:${-10 + Math.random() * 20}%;width:${size}px;height:${size}px;` +
+            `animation-duration:${9 + Math.random() * 14}s;animation-delay:${-Math.random() * 20}s;--dx:${(Math.random() - 0.5) * 120}px;opacity:${0.3 + Math.random() * 0.6}`;
+        box.appendChild(m);
+    }
+})();
+(function makeBubbleStreams() {
+    const box = document.getElementById('lw-bubbles');
+    if (!box) return;
+    [8, 19, 33, 47, 61, 74, 88].forEach((x) => {
+        for (let k = 0; k < 6; k++) {
+            const b = document.createElement('span');
+            const size = 3 + Math.random() * 9;
+            b.style.cssText = `left:calc(${x}% + ${(Math.random() - 0.5) * 40}px);width:${size}px;height:${size}px;` +
+                `animation-duration:${6 + Math.random() * 6}s;animation-delay:${-Math.random() * 12}s;--sway:${(Math.random() - 0.5) * 50}px`;
+            box.appendChild(b);
+        }
+    });
+})();
+// dive straight in as soon as everything is ready
+function awaitDive(go) {
+    window.__engineReady = true;
+    go();
 }
 
 function finishLoading(withWorld, onReveal) {
@@ -431,12 +541,18 @@ function initWorld() {
     const shafts = makeLightShafts(U, narrow ? 8 : 14);
     const snow = makeMarineSnow(U, narrow ? 1800 : 3600);
     const plankton = makePlankton(U, narrow ? 2600 : 5200);
-    const bubbles = makeBubbles(U, narrow ? 140 : 260);
+    const bubbles = makeBubbles(U, narrow ? 140 : 260, 340);
     const floor = makeSeaFloor(U, narrow);
     scene.add(backdrop, surface, shafts, snow, plankton, bubbles, floor);
     const creatures = buildCreatures(U, { narrow, vents: floor.userData.vents });
-    creatures.forEach((c) => scene.add(c.object));
+    creatures.forEach((c) => {
+        scene.add(c.object);
+        // zone fade: one shared uniform per creature, added to all of its materials
+        c.hideU = { value: 0 };
+        c.object.traverse((o) => { if (o.material && o.material.uniforms) o.material.uniforms.uHide = c.hideU; });
+    });
     const whale = creatures.find((c) => c.species === 'whale');
+    const sperm = creatures.find((c) => c.species === 'sperm');
 
     let heroText = null;
     const heroTextReady = makeHeroText(U).then((m) => { heroText = m; scene.add(m); fitHero(); });
@@ -577,8 +693,8 @@ function initWorld() {
     let progress = 0.1;
     const counter = setInterval(() => {
         shown += (progress * 100 - shown) * 0.12;
-        loaderNum.textContent = Math.round(shown);
-        loaderWater.style.transform = `translateY(${100 - shown}%)`;
+        if (loaderNum) loaderNum.textContent = Math.round(shown);
+        if (loaderWater) loaderWater.style.transform = `scaleX(${shown / 100})`;
     }, 30);
     const minTime = new Promise((r) => setTimeout(r, 1300));
     const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -651,17 +767,29 @@ function initWorld() {
         try { await warmUp(); } catch (err) { console.warn('warm-up skipped', err); }
         try { await primeDom(); } catch (err) { console.warn('dom prime skipped', err); }
         progress = 1;
-        setTimeout(() => {
+        setTimeout(() => awaitDive(() => {
             clearInterval(counter);
             finishLoading(true, () => {
                 setTimeout(compileLate, 1200);
+                diveStart = performance.now();
+                if (!REDUCED) {
+                    const f = new THREE.Vector3(), r = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+                    camera.getWorldDirection(f);
+                    r.crossVectors(f, up).normalize();
+                    for (let k = 0; k < 12; k++) {
+                        setTimeout(() => {
+                            const p = camera.position.clone().addScaledVector(f, rand(4, 11)).addScaledVector(r, rand(-7, 7)).add(new THREE.Vector3(0, rand(-5, -1.5), 0));
+                            bubbles.userData.burst(p, U.uTime.value, 26);
+                        }, k * 70);
+                    }
+                }
                 if (!heroText) return;
                 if (REDUCED) { heroText.userData.mat.uniforms.uReveal.value = 1; return; }
                 gsap.to(heroText.userData.mat.uniforms.uReveal, { value: 1, duration: 3.2, ease: 'power2.out', delay: 0.2 });
                 // a few ripples as the name surfaces
                 [0.25, 0.5, 0.75].forEach((u, i) => setTimeout(() => heroText.userData.ripple(u, 0.5, U.uTime.value, 0.9), 500 + i * 380));
             });
-        }, 250);
+        }), 250);
     });
 
     /* ---------- Depth-driven look ---------- */
@@ -732,9 +860,87 @@ function initWorld() {
         }
     }
 
+    /* ---------- Keep animals from overlapping (fish schools excepted) ---------- */
+    const bodyList = [];
+    const sepA = new THREE.Vector3(), sepB = new THREE.Vector3(), sepD = new THREE.Vector3();
+    function separateBodies() {
+        bodyList.length = 0;
+        creatures.forEach((c) => {
+            if (!c.object.visible || (c.hideU && c.hideU.value > 0.95)) return;
+            collisionBodies(c).forEach((b) => { if (b[0].visible !== false) bodyList.push(b); });
+        });
+        for (let pass = 0; pass < 2; pass++) {
+            for (let i = 0; i < bodyList.length; i++) {
+                for (let j = i + 1; j < bodyList.length; j++) {
+                    const [oa, ra, ma] = bodyList[i], [ob, rb, mb] = bodyList[j];
+                    oa.getWorldPosition(sepA); ob.getWorldPosition(sepB);
+                    sepD.subVectors(sepB, sepA);
+                    const d = sepD.length(), min = ra + rb;
+                    if (d >= min) continue;
+                    if (d < 1e-3) sepD.set(1, 0, 0); else sepD.multiplyScalar(1 / d);
+                    const push = (min - d);
+                    const wa = mb / (ma + mb), wb = ma / (ma + mb);   // the lighter animal moves more
+                    oa.position.addScaledVector(sepD, -push * wa);
+                    ob.position.addScaledVector(sepD, push * wb);
+                }
+            }
+        }
+    }
+
+    /* ---------- Sonar: creatures near you as blips (side view: up is shallower) ---------- */
+    const radar = $('#radar');
+    const rctx = radar.getContext('2d');
+    const radarLabel = $('#radar-label');
+    const RARITY_COLOR = { common: '#a3c4d6', uncommon: '#6ef2a0', rare: '#5fb0ff', epic: '#c58bff', legendary: '#ffcf5a' };
+    let lastContacts = -1;
+    function drawRadar(t) {
+        if (!radar.offsetParent) return;
+        const W = radar.width, cx = W / 2, cy = W / 2, R = W / 2 - 8;
+        rctx.clearRect(0, 0, W, W);
+        rctx.lineWidth = 1.5;
+        rctx.strokeStyle = 'rgba(125, 252, 255, 0.15)';
+        [0.33, 0.66, 1].forEach((k) => { rctx.beginPath(); rctx.arc(cx, cy, R * k, 0, Math.PI * 2); rctx.stroke(); });
+        rctx.beginPath(); rctx.moveTo(cx - R, cy); rctx.lineTo(cx + R, cy); rctx.moveTo(cx, cy - R); rctx.lineTo(cx, cy + R); rctx.stroke();
+        const ang = (t * 1.5) % (Math.PI * 2);
+        if (rctx.createConicGradient) {
+            const g = rctx.createConicGradient(ang - 1.0, cx, cy);
+            g.addColorStop(0, 'rgba(125, 252, 255, 0)');
+            g.addColorStop(0.159, 'rgba(125, 252, 255, 0.28)');
+            g.addColorStop(0.16, 'rgba(125, 252, 255, 0)');
+            rctx.fillStyle = g;
+            rctx.beginPath(); rctx.arc(cx, cy, R, 0, Math.PI * 2); rctx.fill();
+        }
+        let n = 0;
+        const cam = camera.position;
+        creatures.forEach((c) => {
+            if (!c.object.visible || (c.hideU && c.hideU.value > 0.85)) return;
+            const dx = c.focus.x - cam.x, dy = c.focus.y - cam.y, dz = c.focus.z - cam.z;
+            const horiz = Math.hypot(dx, dz) * (dx < 0 ? -1 : 1);
+            const bx = cx + (horiz / 46) * R, by = cy - (dy / 46) * R;
+            if (Math.hypot(bx - cx, by - cy) > R) return;
+            n++;
+            const a = Math.atan2(by - cy, bx - cx);
+            const since = ((ang - a) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+            const lit = Math.max(0.25, 1 - since / 2.4);
+            const known = c.species in discovered;
+            const col = known ? RARITY_COLOR[SPECIES.find((sp) => sp.id === c.species).rarity] : '#ffffff';
+            rctx.globalAlpha = known ? lit : lit * (0.55 + 0.45 * Math.sin(t * 6));
+            rctx.fillStyle = col;
+            rctx.shadowColor = col;
+            rctx.shadowBlur = 10;
+            rctx.beginPath(); rctx.arc(bx, by, c.species === 'leviathan' ? 7 : 4.5, 0, Math.PI * 2); rctx.fill();
+            rctx.shadowBlur = 0;
+            rctx.globalAlpha = 1;
+        });
+        rctx.fillStyle = 'rgba(234, 247, 255, 0.9)';
+        rctx.beginPath(); rctx.arc(cx, cy, 3, 0, Math.PI * 2); rctx.fill();
+        if (n !== lastContacts) { lastContacts = n; radarLabel.textContent = `Sonar · ${n} contact${n === 1 ? '' : 's'}`; }
+    }
+
     /* ---------- Debug: ?pin=<species> parks a creature in front of the camera on a turntable ---------- */
     const PIN = new URLSearchParams(location.search).get('pin');
-    if (PIN) window.__dbg = { scene, bloom, composer, finalPass, creatures };
+    const PIN_DIST = +(new URLSearchParams(location.search).get('dist') || 13);
+    if (PIN || new URLSearchParams(location.search).has('debug')) window.__dbg = { scene, bloom, composer, finalPass, creatures, camera };
     function pinCreature(t) {
         const c = creatures.find((x) => x.species === PIN);
         if (!c) return;
@@ -743,8 +949,15 @@ function initWorld() {
         c.items && c.items.forEach((m, i) => { m.visible = i === 0; });
         const fwdV = new THREE.Vector3();
         camera.getWorldDirection(fwdV);
-        target.position.copy(camera.position).addScaledVector(fwdV, 13);
-        target.rotation.set(0.12, Math.PI / 2 + Math.sin(t * 0.5) * 0.7, 0);
+        target.position.copy(camera.position).addScaledVector(fwdV, PIN_DIST);
+        target.rotation.set(-(+(new URLSearchParams(location.search).get('tilt') || -0.12)), Math.PI / 2 + Math.sin(t * 0.5) * 0.7, 0);
+        // ?face=<yaw offset>: hold a fixed side-on angle and centre the head (for checking faces)
+        const face = new URLSearchParams(location.search).get('face');
+        if (face !== null) {
+            target.rotation.y = Math.PI / 2 + (+face);
+            const right = new THREE.Vector3().crossVectors(fwdV, new THREE.Vector3(0, 1, 0)).normalize();
+            target.position.addScaledVector(right, -2.2 * target.scale.x);
+        }
     }
 
     /* ---------- Loop ---------- */
@@ -753,6 +966,7 @@ function initWorld() {
     let velocity = 0;
     let snapCamera = true;
     let depthSmooth = 0;
+    let radarFrame = 0;
     let openSide = 1;
     const fwd = new THREE.Vector3();
     const FAR_AWAY = new THREE.Vector3(0, 9999, 0);
@@ -811,7 +1025,15 @@ function initWorld() {
         openSide += (sideGoal - openSide) * (1 - Math.exp(-dt * 1.2));
         fx.shake = 0; fx.roar = false;
         const ctx = { camY: camera.position.y, mouse: pointerInside ? mouseWorld : FAR_AWAY, camera, t, side: openSide, fx, U };
-        creatures.forEach((c) => c.update(t, dt, ctx));
+        creatures.forEach((c) => {
+            c.update(t, dt, ctx);
+            if (!c.band) return;
+            const camY = camera.position.y;
+            const out = camY > c.band[0] ? camY - c.band[0] : camY < c.band[1] ? c.band[1] - camY : 0;
+            c.hideU.value = smooth(2, 13, out);
+            if (c.hideU.value > 0.995) c.object.visible = false;
+        });
+        separateBodies();
         if (fx.roar) sound.roar();
         if (fx.shake > 0 && !REDUCED) {
             camera.position.x += (Math.random() - 0.5) * fx.shake;
@@ -827,7 +1049,9 @@ function initWorld() {
                 if (label !== worldLabel) { worldLabel = label; refreshLabel(); }
             }
         }
-        sound.update(depth, t, whale && whale.object.visible && whale.focus.distanceTo(camera.position) < 70);
+        sound.update(depth, t, whale && whale.object.visible && whale.focus.distanceTo(camera.position) < 70,
+            sperm && sperm.object.visible && sperm.focus.distanceTo(camera.position) < 45);
+        if ((++radarFrame & 1) === 0) drawRadar(t);
 
         composer.render();
         requestAnimationFrame(tick);

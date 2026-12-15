@@ -6,28 +6,30 @@ import { floorHeight } from './environment.js';
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const y = (meters) => -meters / 12;
+// a creature stays switched on this far (world units) beyond its depth band; the zone fade hides it there
+const nearBand = (camY, band, m = 34) => camY < band[0] + m && camY > band[1] - m;
 
 /* =========================================================
    Species catalogue (rarer the deeper you go)
    ========================================================= */
 export const SPECIES = [
-    { id: 'sardine', name: 'Sardine school', rarity: 'common', range: '0 – 200 m' },
-    { id: 'greatwhite', name: 'Great white shark', rarity: 'rare', range: '50 – 250 m' },
-    { id: 'hammerhead', name: 'Hammerhead school', rarity: 'uncommon', range: '250 – 520 m' },
-    { id: 'jelly', name: 'Moon jellyfish', rarity: 'common', range: '200 – 1,000 m' },
-    { id: 'manta', name: 'Manta ray', rarity: 'uncommon', range: '300 – 750 m' },
-    { id: 'whale', name: 'Humpback whale', rarity: 'rare', range: '500 – 800 m' },
-    { id: 'lantern', name: 'Lanternfish', rarity: 'common', range: '1,000 – 4,000 m' },
-    { id: 'goblin', name: 'Goblin shark', rarity: 'epic', range: '~1,800 m' },
-    { id: 'siphon', name: 'Siphonophore', rarity: 'uncommon', range: '1,500 – 2,500 m' },
-    { id: 'angler', name: 'Anglerfish', rarity: 'rare', range: '~3,200 m' },
-    { id: 'comb', name: 'Comb jelly', rarity: 'uncommon', range: '4,000 – 5,400 m' },
-    { id: 'atolla', name: 'Atolla jellyfish', rarity: 'uncommon', range: '5,000 – 7,800 m' },
-    { id: 'squid', name: 'Giant squid', rarity: 'epic', range: '~5,700 m' },
-    { id: 'snail', name: 'Hadal snailfish', rarity: 'rare', range: '7,000 – 8,200 m' },
-    { id: 'dumbo', name: 'Dumbo octopus', rarity: 'epic', range: '~7,500 m' },
-    { id: 'tubeworm', name: 'Giant tube worms', rarity: 'epic', range: '~10,900 m' },
-    { id: 'leviathan', name: 'Abyssal leviathan', rarity: 'legendary', range: 'Challenger Deep · only some dives' },
+    { id: 'sardine', name: 'Sardine school', rarity: 'common', range: '0 – 200 m' , fact: "Schools of millions move as one, turning together in milliseconds to confuse predators." },
+    { id: 'greatwhite', name: 'Great white shark', rarity: 'rare', range: '50 – 250 m' , fact: "Can sense a single drop of blood in 100 litres of water, and breach clear out of the sea when hunting." },
+    { id: 'hammerhead', name: 'Hammerhead school', rarity: 'uncommon', range: '250 – 520 m' , fact: "That wide head works like a metal detector, sweeping the seafloor for electrical signals." },
+    { id: 'jelly', name: 'Moon jellyfish', rarity: 'common', range: '200 – 1,000 m' , fact: "No brain, no heart, no bones, and around for over 500 million years." },
+    { id: 'manta', name: 'Manta ray', rarity: 'uncommon', range: '300 – 750 m' , fact: "Has the largest brain-to-body ratio of any fish and can recognise itself in a mirror." },
+    { id: 'whale', name: 'Humpback whale', rarity: 'rare', range: '500 – 800 m' , fact: "Males sing songs up to 20 minutes long that change every season." },
+    { id: 'lantern', name: 'Lanternfish', rarity: 'common', range: '1,000 – 4,000 m' , fact: "Probably the most numerous vertebrate on Earth; they rise to the surface every night to feed." },
+    { id: 'sperm', name: 'Sperm whale', rarity: 'epic', range: '~1,800 m', fact: "Holds its breath for 90 minutes to hunt giant squid at 2,000 m by sonar. Its clicks are the loudest sound made by any animal." },
+    { id: 'siphon', name: 'Siphonophore', rarity: 'uncommon', range: '1,500 – 2,500 m' , fact: "Not one animal but a colony of clones; some are longer than a blue whale." },
+    { id: 'angler', name: 'Anglerfish', rarity: 'rare', range: '~3,200 m' , fact: "The glowing lure is full of bioluminescent bacteria the fish farms for life." },
+    { id: 'comb', name: 'Comb jelly', rarity: 'uncommon', range: '4,000 – 5,400 m' , fact: "The rainbow is not bioluminescence; it's light diffracting off rows of beating cilia." },
+    { id: 'atolla', name: 'Atolla jellyfish', rarity: 'uncommon', range: '5,000 – 7,800 m' , fact: "When attacked, it flashes a wheel of blue light like a burglar alarm to summon bigger predators." },
+    { id: 'squid', name: 'Giant squid', rarity: 'epic', range: '~5,700 m' , fact: "Has the largest eyes in the animal kingdom, as big as dinner plates." },
+    { id: 'snail', name: 'Hadal snailfish', rarity: 'rare', range: '7,000 – 8,200 m' , fact: "The deepest fish ever filmed, at 8,336 m, where the pressure is 800 times that at the surface." },
+    { id: 'dumbo', name: 'Dumbo octopus', rarity: 'epic', range: '~7,500 m' , fact: "Flaps its ear-like fins to hover, and swallows its prey whole." },
+    { id: 'tubeworm', name: 'Giant tube worms', rarity: 'epic', range: '~10,900 m' , fact: "No mouth and no gut: bacteria inside them turn volcanic chemicals into food." },
+    { id: 'leviathan', name: 'Abyssal leviathan', rarity: 'legendary', range: 'Challenger Deep · only some dives' , fact: "Every ocean has a legend of something vast in the dark. This is the one that's real." },
 ];
 
 /* =========================================================
@@ -179,7 +181,7 @@ class School {
     }
     update(t, dt, ctx) {
         const [top, bottom] = this.band;
-        const near = ctx.camY < top + 30 && ctx.camY > bottom - 30;
+        const near = nearBand(ctx.camY, this.band);
         this.mesh.visible = near;
         if (!near) return;
         const s = this.seed;
@@ -350,7 +352,7 @@ class JellyBloom {
         const palettes = [['#cfe9ff', '#ffb6e6'], ['#bfa8ff', '#ff9ee0'], ['#9ff4ff', '#c9b5ff'], ['#ffc49a', '#ff7a7a'], ['#d8fbff', '#9fffe0']];
         for (let i = 0; i < count; i++) {
             const [c1, c2] = palettes[i % palettes.length];
-            const j = makeJellyfish(U, { color: c1, color2: c2, size: rand(0.7, 1.5) });
+            const j = makeJellyfish(U, { color: c1, color2: c2, size: rand(0.6, 1.25) });
             const side = i % 2 ? 1 : -1;
             j.position.set(side * rand(5, 17), rand(y(1050), y(210)), rand(-30, -4));
             j.rotation.set(rand(-0.25, 0.25), rand(0, 6), rand(-0.25, 0.25));
@@ -360,9 +362,10 @@ class JellyBloom {
         }
         this.focus = new THREE.Vector3();
         this.radius = 2.5;
+        this.band = [y(210), y(1050)];
     }
     update(t, dt, ctx) {
-        const near = ctx.camY < y(150) && ctx.camY > y(1150);
+        const near = nearBand(ctx.camY, this.band);
         this.object.visible = near;
         if (!near) return;
         let best = Infinity;
@@ -450,7 +453,8 @@ class Mantas {
         this.radius = 4;
     }
     update(t, dt, ctx) {
-        const near = ctx.camY < y(250) && ctx.camY > y(850);
+        this.band = [y(380), y(640)];
+        const near = nearBand(ctx.camY, this.band);
         this.object.visible = near;
         if (!near) return;
         let best = Infinity;
@@ -547,7 +551,8 @@ class Whale {
         this.x = -60;
     }
     update(t, dt, ctx) {
-        const near = ctx.camY < y(380) && ctx.camY > y(950);
+        this.band = [y(600), y(680)];
+        const near = nearBand(ctx.camY, this.band);
         if (near && !this.object.visible) { this.dir = (ctx.side ?? 1) > 0 ? -1 : 1; this.x = this.dir > 0 ? -46 : 46; }
         this.object.visible = near;
         if (!near) return;
@@ -619,7 +624,8 @@ class Siphonophores {
         this.radius = 8;
     }
     update(t, dt, ctx) {
-        const near = ctx.camY < y(1100) && ctx.camY > y(2900);
+        this.band = [y(1450), y(2350)];
+        const near = nearBand(ctx.camY, this.band);
         this.object.visible = near;
         if (!near) return;
         let best = Infinity;
@@ -828,7 +834,8 @@ class Angler {
         this.dummy = new THREE.Object3D();
     }
     update(t, dt, ctx) {
-        const near = ctx.camY < y(2700) && ctx.camY > y(3800);
+        this.band = [y(3100), y(3260)];
+        const near = nearBand(ctx.camY, this.band);
         this.object.visible = near;
         if (!near) return;
         const o = this.object;
@@ -911,7 +918,8 @@ class CombJellies {
         this.radius = 2;
     }
     update(t, dt, ctx) {
-        const near = ctx.camY < y(3800) && ctx.camY > y(5700);
+        this.band = [y(4250), y(5150)];
+        const near = nearBand(ctx.camY, this.band);
         this.object.visible = near;
         if (!near) return;
         let best = Infinity;
@@ -1017,13 +1025,13 @@ function makeSquid(U) {
               vec3 dir = normalize(vec3(cos(ang) * (tent > 0.5 ? 0.12 : 0.3), -1.0, sin(ang) * (tent > 0.5 ? 0.12 : 0.3)));
               vec3 side = normalize(cross(dir, vec3(0.0, 0.0, 1.0) + vec3(0.001)));
               vec3 bi = normalize(cross(dir, side));
-              float len = tent > 0.5 ? 10.5 : 4.6;
+              float len = tent > 0.5 ? 8.2 : 4.6;
               float t = aT;
               vec3 c = base + dir * len * t;
               float sp = tent > 0.5 ? 0.6 : 1.0;
               c += side * sin(t * 4.0 - uTime * 1.2 * sp + aArm * 1.7) * 0.75 * t * t;
               c += bi * cos(t * 3.0 - uTime * 0.9 * sp + aArm) * 0.6 * t * t;
-              float r = tent > 0.5 ? mix(0.09, 0.03, t) + smoothstep(0.78, 0.9, t) * smoothstep(1.0, 0.92, t) * 0.12 : mix(0.2, 0.015, pow(t, 0.8));
+              float r = tent > 0.5 ? mix(0.075, 0.03, t) + smoothstep(0.74, 0.86, t) * smoothstep(1.0, 0.9, t) * 0.16 : mix(0.2, 0.015, pow(t, 0.8));
               vec3 radial = side * position.x + bi * position.z;
               vec3 p = c + radial * r;
               vT = t; vLocal = p;
@@ -1058,7 +1066,8 @@ class Squid {
         this.radius = 6;
     }
     update(t, dt, ctx) {
-        const near = ctx.camY < y(5200) && ctx.camY > y(6300);
+        this.band = [y(5500), y(5950)];
+        const near = nearBand(ctx.camY, this.band);
         this.object.visible = near;
         if (!near) return;
         const o = this.object;
@@ -1548,35 +1557,148 @@ function makeLeviathan(U) {
     sail.frustumCulled = false;
     group.add(sail);
 
-    /* ----- great wing-fins, rear paddles, spade tail ----- */
-    const fins = [];
-    const wingShape = () => {
-        const sh = new THREE.Shape();
-        sh.moveTo(0, 1.2);
-        sh.bezierCurveTo(3.2, 2.2, 7.0, 1.6, 10.0, -0.8);          // leading-edge bone, arched
-        sh.quadraticCurveTo(8.3, -1.6, 8.8, -4.0);
-        sh.quadraticCurveTo(6.6, -4.0, 6.2, -6.2);
-        sh.quadraticCurveTo(4.3, -5.2, 3.2, -6.8);
-        sh.quadraticCurveTo(1.6, -4.4, 0, -2.4);
-        sh.lineTo(0, 1.2);
-        return sh;
+    /* ----- fins: real bony rays with membrane stretched between them ----- */
+    // Each fin is a fan of curved, tapered bones; the membrane spans neighbouring bones with a
+    // scalloped trailing edge. Everything is placed in the vertex shader so the rays can spread,
+    // fold and the membrane can billow as the fin strokes.
+    const FIN_RAYS = 5;
+    const finFanShader = {
+        vertexShader: /* glsl */`
+            uniform float uAng[5]; uniform float uLen[5]; uniform float uRad[5];
+            uniform float uSpread, uBillow, uCurl, uArch, uScallop;
+            attribute float aKind; attribute float aRay; attribute float aS; attribute float aF;
+            varying vec3 vW; varying vec3 vN; varying float vS; varying float vF; varying float vKind; varying float vEdge;
+            vec3 rayPoint(int i, float s){
+              float a = uAng[i] * uSpread + uCurl * s * s;
+              vec3 p = vec3(cos(a), 0.0, sin(a)) * uLen[i] * s;
+              p.y += sin(3.14159 * s) * uArch * (1.0 - float(i) * 0.18);
+              return p;
+            }
+            vec3 membrane(float s, float f){
+              int i = int(aRay);
+              float sc = s * (1.0 - uScallop * sin(3.14159 * f));        // scalloped edge between bones
+              vec3 p = mix(rayPoint(i, sc), rayPoint(i + 1, sc), f);
+              p.y += sin(3.14159 * f) * sin(3.14159 * sc) * uBillow * 0.55; // cupped by the water
+              return p;
+            }
+            void main(){
+              vec3 p, n;
+              vS = aS; vF = aF; vKind = aKind;
+              if (aKind < 0.5) {
+                p = membrane(aS, aF);
+                vec3 ds = membrane(min(aS + 0.02, 1.0), aF) - membrane(max(aS - 0.02, 0.0), aF);
+                vec3 df = membrane(aS, min(aF + 0.02, 1.0)) - membrane(aS, max(aF - 0.02, 0.0));
+                n = normalize(cross(df, ds));
+                vEdge = aS * (1.0 - uScallop * sin(3.14159 * aF));
+              } else {
+                int i = int(aRay);
+                vec3 c = rayPoint(i, aS);
+                vec3 T = normalize(rayPoint(i, min(aS + 0.01, 1.0)) - rayPoint(i, max(aS - 0.01, 0.0)));
+                vec3 B = normalize(cross(T, vec3(0.0, 1.0, 0.0)));
+                vec3 N = cross(B, T);
+                float r = uRad[i] * mix(1.0, 0.1, pow(aS, 1.3));
+                n = B * cos(aF) + N * sin(aF);
+                p = c + n * r;
+                vEdge = 0.0;
+              }
+              vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz;
+              vN = normalize(mat3(modelMatrix) * n);
+              gl_Position = projectionMatrix * viewMatrix * w;
+            }`,
+        fragmentShader: /* glsl */`
+            ${WATER}
+            ${NOISE}
+            uniform float uRoar;
+            varying vec3 vW; varying vec3 vN; varying float vS; varying float vF; varying float vKind; varying float vEdge;
+            void main(){
+              vec3 n = normalize(vN);
+              if (!gl_FrontFacing) n = -n;
+              vec3 V = normalize(cameraPosition - vW);
+              vec3 c; vec3 glow = vec3(0.0);
+              if (vKind < 0.5) {
+                // membrane: dark, thin, veined; light bleeds through it from behind
+                float veins = smoothstep(0.06, 0.0, abs(fract(vF * 3.0 + snoise(vec3(vS * 6.0, vF * 5.0, 1.0)) * 0.25) - 0.5) - 0.44);
+                vec3 albedo = mix(vec3(0.025, 0.045, 0.07), vec3(0.08, 0.11, 0.15), veins * 0.8 + vS * 0.2);
+                c = shadeWater(albedo, n, vW);
+                c += lampLight(vW, n) * pow(max(dot(reflect(-uLampDir, n), V), 0.0), 10.0) * 0.5;
+                float through = pow(max(dot(-V, n), 0.0), 1.5);
+                glow += vec3(0.2, 0.55, 0.95) * (through * 0.07 + veins * 0.05) * (1.0 + uRoar * 0.4);
+                // bioluminescent trailing edge, beaded
+                float edge = smoothstep(0.8, 0.98, vS) * step(0.02, vF) * step(vF, 0.98);
+                float beads = smoothstep(0.35, 0.1, abs(fract(vF * 6.0) - 0.5));
+                glow += vec3(0.3, 0.8, 1.0) * edge * (0.25 + beads * 0.7) * (0.55 + uRoar * 0.45);
+                c += vec3(1.0, 0.45, 0.18) * max(-n.y, 0.0) * albedo * 1.2;
+              } else {
+                // bone: dark at the root, pale toward the tip, glossy
+                vec3 albedo = mix(vec3(0.05, 0.06, 0.08), vec3(0.42, 0.44, 0.47), smoothstep(0.1, 1.0, vS));
+                c = shadeWater(albedo, n, vW);
+                c += lampLight(vW, n) * pow(max(dot(reflect(-uLampDir, n), V), 0.0), 26.0) * 1.6;
+                c += vec3(0.25, 0.5, 0.85) * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.25;
+                glow += vec3(0.3, 0.8, 1.0) * smoothstep(0.88, 1.0, vS) * (0.6 + uRoar * 0.35);
+              }
+              gl_FragColor = vec4(fogWater(c, vW) + glow * (1.0 - fogAmount(vW) * 0.45), 1.0);
+            }`,
     };
-    const addFin = (shape, s, sx, kind, scale = 1) => {
-        const g = new THREE.ShapeGeometry(shape, 22);
-        g.rotateX(-Math.PI / 2);
-        const m = new THREE.Mesh(g, finMat);
-        m.scale.set(sx * scale, scale, scale);
-        m.userData = { s, sx, kind };
+    function finFanGeometry() {
+        const pos = [], kind = [], ray = [], sA = [], fA = [], idx = [];
+        let base = 0;
+        const S = 26, F = 12;
+        for (let r = 0; r < FIN_RAYS - 1; r++) {            // membrane between each pair of rays
+            for (let i = 0; i <= S; i++) for (let j = 0; j <= F; j++) { pos.push(0, 0, 0); kind.push(0); ray.push(r); sA.push(i / S); fA.push(j / F); }
+            for (let i = 0; i < S; i++) for (let j = 0; j < F; j++) {
+                const a = base + i * (F + 1) + j, b = a + F + 1;
+                idx.push(a, b, a + 1, b, b + 1, a + 1);
+            }
+            base += (S + 1) * (F + 1);
+        }
+        const RS = 30, RR = 8;
+        for (let r = 0; r < FIN_RAYS; r++) {                // a tapered bone along each ray
+            for (let i = 0; i <= RS; i++) for (let j = 0; j <= RR; j++) { pos.push(0, 0, 0); kind.push(1); ray.push(r); sA.push(i / RS); fA.push((j / RR) * Math.PI * 2); }
+            for (let i = 0; i < RS; i++) for (let j = 0; j < RR; j++) {
+                const a = base + i * (RR + 1) + j, b = a + RR + 1;
+                idx.push(a, b, a + 1, b, b + 1, a + 1);
+            }
+            base += (RS + 1) * (RR + 1);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
+        g.setAttribute('aRay', new THREE.Float32BufferAttribute(ray, 1));
+        g.setAttribute('aS', new THREE.Float32BufferAttribute(sA, 1));
+        g.setAttribute('aF', new THREE.Float32BufferAttribute(fA, 1));
+        g.setIndex(idx);
+        return g;
+    }
+    const fanGeo = finFanGeometry();
+    const FAN = {
+        // angles fan from straight out (+x) back toward the tail (+z)
+        wing: { ang: [-0.22, 0.22, 0.58, 0.94, 1.3], len: [11.0, 10.0, 8.7, 7.1, 5.2], rad: [0.34, 0.2, 0.17, 0.15, 0.13], curl: 0.38, arch: 1.3, scallop: 0.2 },
+        paddle: { ang: [-0.1, 0.3, 0.65, 1.0, 1.3], len: [4.8, 4.4, 3.8, 3.1, 2.3], rad: [0.18, 0.12, 0.1, 0.09, 0.08], curl: 0.3, arch: 0.5, scallop: 0.18 },
+        // a forked tail fan, pointing straight back
+        tail: { ang: [0.55, 1.05, 1.5708, 2.09, 2.59], len: [6.2, 4.6, 3.3, 4.6, 6.2], rad: [0.2, 0.13, 0.12, 0.13, 0.2], curl: 0.0, arch: 0.0, scallop: 0.15 },
+    };
+    const fins = [];
+    const addFan = (kind, s, sx) => {
+        const f = FAN[kind];
+        const mat = new THREE.ShaderMaterial({
+            side: THREE.DoubleSide,
+            uniforms: {
+                ...U, uRoar: roarU, uBeastSelf: { value: 1 },
+                uAng: { value: f.ang.slice() }, uLen: { value: f.len.slice() }, uRad: { value: f.rad.slice() },
+                uSpread: { value: 1 }, uBillow: { value: 0 }, uCurl: { value: f.curl }, uArch: { value: f.arch }, uScallop: { value: f.scallop },
+            },
+            ...finFanShader,
+        });
+        const m = new THREE.Mesh(fanGeo, mat);
+        m.frustumCulled = false;
+        m.scale.set(sx, 1, 1);
+        m.userData = { s, sx, kind, u: mat.uniforms };
         group.add(m);
         fins.push(m);
     };
-    [-1, 1].forEach((sx) => addFin(wingShape(), 0.07, sx, 'wing', 1));
-    [-1, 1].forEach((sx) => addFin(wingShape(), 0.4, sx, 'paddle', 0.42));
-    const spade = new THREE.Shape();
-    spade.moveTo(0, 0);
-    spade.bezierCurveTo(2.2, -0.8, 3.4, -3.0, 0, -5.6);
-    spade.bezierCurveTo(-3.4, -3.0, -2.2, -0.8, 0, 0);
-    addFin(spade, 0.985, 1, 'tail', 1);
+    [-1, 1].forEach((sx) => addFan('wing', 0.07, sx));
+    [-1, 1].forEach((sx) => addFan('paddle', 0.4, sx));
+    addFan('tail', 0.985, 1);
 
     /* ----- per-frame skinning ----- */
     const UP = new THREE.Vector3(0, 1, 0);
@@ -1661,19 +1783,29 @@ function makeLeviathan(U) {
             m.position.copy(spinePts[i]);
             tmpM.makeBasis(f.S, f.U, negT.copy(f.T).negate());
             m.quaternion.setFromRotationMatrix(tmpM);
+            const u = m.userData.u;
             if (kind === 'tail') {
-                m.rotateZ(Math.sin(t * 1.4) * 0.35);
+                m.rotateZ(Math.sin(t * 1.4) * 0.3);
+                u.uSpread.value = 0.95 + 0.05 * Math.sin(t * 1.4);
+                u.uBillow.value = Math.cos(t * 1.4) * 0.5;
                 return;
             }
-            m.position.addScaledVector(f.S, sx * r * 0.8).addScaledVector(f.U, kind === 'wing' ? r * 0.15 : -r * 0.3);
+            m.position.addScaledVector(f.S, sx * r * 0.82).addScaledVector(f.U, kind === 'wing' ? r * 0.15 : -r * 0.3);
             if (kind === 'wing') {
-                // slow, heavy strokes; spread wide when it roars
-                const stroke = Math.sin(t * 0.85);
+                // slow, heavy strokes: the rays fold in on the upstroke and fan out on the downstroke,
+                // and the membrane cups against the water; flared wide open when it roars
+                const ph = t * 0.85;
+                const stroke = Math.sin(ph);
                 m.rotateZ(sx * (0.1 + 0.6 * stroke * (1 - roar) - 0.55 * roar));
                 m.rotateY(sx * (-0.3 + 0.35 * roar));
+                u.uSpread.value = (0.78 + 0.22 * (0.5 - 0.5 * Math.cos(ph))) * (1 - roar) + 1.08 * roar;
+                u.uBillow.value = -Math.cos(ph) * 1.1 * (1 - roar) + 0.4 * roar;
             } else {
-                m.rotateZ(sx * (0.4 + 0.3 * Math.sin(t * 1.2 + 1.3)));
+                const ph = t * 1.2 + 1.3;
+                m.rotateZ(sx * (0.4 + 0.3 * Math.sin(ph)));
                 m.rotateY(sx * -0.6);
+                u.uSpread.value = 0.85 + 0.15 * Math.sin(ph);
+                u.uBillow.value = -Math.cos(ph) * 0.5;
             }
         });
     }
@@ -1752,7 +1884,8 @@ class Atollas {
         this.radius = 2.5;
     }
     update(t, dt, ctx) {
-        const near = ctx.camY < y(4600) && ctx.camY > y(8200);
+        this.band = [y(5000), y(7800)];
+        const near = nearBand(ctx.camY, this.band);
         this.object.visible = near;
         if (!near) return;
         let best = Infinity;
@@ -1851,7 +1984,8 @@ class Dumbo {
         this.radius = 2.5;
     }
     update(t, dt, ctx) {
-        const near = ctx.camY < y(6900) && ctx.camY > y(8100);
+        this.band = [y(7300), y(7700)];
+        const near = nearBand(ctx.camY, this.band);
         this.object.visible = near;
         if (!near) return;
         const o = this.object;
@@ -1865,7 +1999,7 @@ class Dumbo {
 
 
 /* =========================================================
-   Sharks: great white, hammerhead, goblin
+   Sharks: great white and hammerhead
    ========================================================= */
 // --- Shark anatomy -------------------------------------------------------
 // Bodies are lofted from cross-sections (width, back height, belly height, centre line)
@@ -1873,9 +2007,9 @@ class Dumbo {
 const SHARK_BODY = {
     white: {
         t:  [0.00, 0.08, 0.18, 0.34, 0.52, 0.66, 0.78, 0.88, 0.95, 1.00],
-        w: [0.012, 0.036, 0.072, 0.162, 0.240, 0.258, 0.234, 0.174, 0.090, 0.006],
-        ht: [0.012, 0.042, 0.084, 0.186, 0.270, 0.276, 0.240, 0.174, 0.090, 0.012],
-        hb: [0.012, 0.036, 0.066, 0.162, 0.246, 0.246, 0.198, 0.126, 0.060, 0.006],
+        w: [0.013, 0.039, 0.078, 0.175, 0.259, 0.279, 0.256, 0.196, 0.118, 0.028],
+        ht: [0.013, 0.045, 0.091, 0.201, 0.292, 0.298, 0.262, 0.194, 0.112, 0.03],
+        hb: [0.013, 0.039, 0.071, 0.175, 0.266, 0.266, 0.216, 0.142, 0.08, 0.022],
         yc: [0.012, 0.018, 0.018, 0.012, 0.000, 0.000, 0.000, 0.012, 0.024, 0.030],
     },
     hammer: {
@@ -1884,13 +2018,6 @@ const SHARK_BODY = {
         ht: [0.012, 0.036, 0.072, 0.162, 0.228, 0.234, 0.198, 0.132, 0.072, 0.036],
         hb: [0.012, 0.030, 0.060, 0.138, 0.198, 0.198, 0.156, 0.096, 0.054, 0.030],
         yc: [0.012, 0.018, 0.018, 0.012, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000],
-    },
-    goblin: {
-        t:  [0.00, 0.12, 0.26, 0.42, 0.56, 0.68, 0.79, 0.88, 0.95, 1.00],
-        w: [0.006, 0.025, 0.056, 0.124, 0.180, 0.192, 0.180, 0.149, 0.099, 0.043],
-        ht: [0.019, 0.031, 0.056, 0.124, 0.174, 0.186, 0.174, 0.143, 0.093, 0.043],
-        hb: [0.012, 0.031, 0.062, 0.143, 0.205, 0.217, 0.205, 0.167, 0.112, 0.050],
-        yc: [0.031, 0.025, 0.019, 0.012, 0.000, 0.000, 0.000, 0.000, 0.006, 0.012],
     },
 };
 const SHARK_LEN = 2.6; // half length; body runs z = -2.6 (tail) .. +2.6 (snout)
@@ -1944,11 +2071,11 @@ function sharkBody(kind) {
     return g.toNonIndexed();
 }
 // A curved fin outline: leading edge bows forward, trailing edge is concave (falcate).
-function finShape({ span, chord, sweep, bow = 0.25, hollow = 0.3, tipRound = 0.06 }) {
+function finShape({ span, chord, sweep, bow = 0.25, hollow = 0.3, tipRound = 0.012 }) {
     const s = new THREE.Shape();
     s.moveTo(0, 0);
     s.bezierCurveTo(chord * -0.05, span * 0.45, sweep - chord * bow, span * 0.95, sweep - tipRound, span);
-    s.quadraticCurveTo(sweep + tipRound, span * 1.02, sweep + tipRound, span - tipRound * 2);
+    s.quadraticCurveTo(sweep + tipRound * 0.5, span * 1.005, sweep + tipRound, span - tipRound * 1.5);
     s.bezierCurveTo(sweep - chord * hollow * 0.2, span * 0.55, chord - chord * hollow, span * 0.2, chord, 0);
     s.lineTo(0, 0);
     return s;
@@ -1982,23 +2109,23 @@ function sharkGeometry(kind) {
     const fin = (shape, C, S, root, thick, tag = 1) => parts.push(tagFin(placeFin(shape, C, S, root, thick), tag));
 
     if (kind === 'white') {
-        fin(finShape({ span: 0.9, chord: 0.85, sweep: 0.6, hollow: 0.35 }), back, V(0, 1, 0), V(0, top(0.75) - 0.05, 0.75), 0.07);
-        [-1, 1].forEach((sx) => fin(finShape({ span: 1.15, chord: 0.72, sweep: 0.75, hollow: 0.25 }), V(sx * 0.15, -0.05, -1), V(sx, -0.42, -0.3), V(sx * side(1.05) * 0.7, bot(1.05) * 0.55, 1.05), 0.06, 2));
+        fin(finShape({ span: 0.95, chord: 0.85, sweep: 0.68, hollow: 0.45, bow: 0.18 }), back, V(0, 1, 0), V(0, top(0.75) - 0.05, 0.75), 0.06);
+        [-1, 1].forEach((sx) => fin(finShape({ span: 1.2, chord: 0.72, sweep: 0.85, hollow: 0.4, bow: 0.18 }), V(sx * 0.15, -0.05, -1), V(sx, -0.42, -0.3), V(sx * side(1.05) * 0.7, bot(1.05) * 0.55, 1.05), 0.035, 2));
         [-1, 1].forEach((sx) => fin(finShape({ span: 0.4, chord: 0.38, sweep: 0.25 }), back, V(sx * 0.6, -1, -0.2), V(sx * 0.12, bot(-0.9) * 0.85, -0.9), 0.04));
         fin(finShape({ span: 0.28, chord: 0.26, sweep: 0.2 }), back, V(0, 1, 0), V(0, top(-1.55) - 0.02, -1.55), 0.035);
         fin(finShape({ span: 0.26, chord: 0.24, sweep: 0.2 }), back, V(0, -1, 0), V(0, bot(-1.6) + 0.02, -1.6), 0.035);
         // near-symmetric crescent tail, like a great white's
-        fin(finShape({ span: 1.05, chord: 0.42, sweep: 0.8, hollow: 0.45 }), back, V(0, 1, -0.6), V(0, 0.03, -2.35), 0.05, 3);
-        fin(finShape({ span: 0.92, chord: 0.38, sweep: 0.68, hollow: 0.45 }), back, V(0, -1, -0.6), V(0, 0.01, -2.35), 0.05, 3);
+        fin(finShape({ span: 1.14, chord: 0.46, sweep: 0.95, hollow: 0.62, bow: 0.12, tipRound: 0.004 }), back, V(0, 1, -0.6), V(0, 0.03, -2.35), 0.04, 3);
+        fin(finShape({ span: 1.0, chord: 0.42, sweep: 0.84, hollow: 0.62, bow: 0.12, tipRound: 0.004 }), back, V(0, -1, -0.6), V(0, 0.01, -2.35), 0.04, 3);
     }
     if (kind === 'hammer') {
         // tall, sickle-shaped first dorsal
-        fin(finShape({ span: 1.15, chord: 0.66, sweep: 0.58, hollow: 0.45, bow: 0.15 }), back, V(0, 1, 0), V(0, top(0.55) - 0.05, 0.55), 0.06);
+        fin(finShape({ span: 1.2, chord: 0.64, sweep: 0.66, hollow: 0.55, bow: 0.12 }), back, V(0, 1, 0), V(0, top(0.55) - 0.05, 0.55), 0.06);
         [-1, 1].forEach((sx) => fin(finShape({ span: 0.78, chord: 0.52, sweep: 0.48, hollow: 0.3 }), V(sx * 0.1, 0, -1), V(sx, -0.38, -0.35), V(sx * side(1.0) * 0.7, bot(1.0) * 0.55, 1.0), 0.05, 2));
         fin(finShape({ span: 0.42, chord: 0.36, sweep: 0.3, hollow: 0.4 }), back, V(0, 1, 0), V(0, top(-1.45) - 0.02, -1.45), 0.035);
         fin(finShape({ span: 0.42, chord: 0.36, sweep: 0.3, hollow: 0.4 }), back, V(0, -1, 0), V(0, bot(-1.5) + 0.02, -1.5), 0.035);
         // heterocercal tail: long upper lobe
-        fin(finShape({ span: 1.3, chord: 0.4, sweep: 1.15, hollow: 0.5, bow: 0.1 }), back, V(0, 1, -1.2), V(0, 0.03, -2.35), 0.05, 3);
+        fin(finShape({ span: 1.35, chord: 0.38, sweep: 1.25, hollow: 0.62, bow: 0.1 }), back, V(0, 1, -1.2), V(0, 0.03, -2.35), 0.05, 3);
         fin(finShape({ span: 0.55, chord: 0.32, sweep: 0.34, hollow: 0.4 }), back, V(0, -1, -0.4), V(0, 0.0, -2.3), 0.05, 3);
         // the cephalofoil ("hammer"), seen from above, with the eyes at its tips
         const h = new THREE.Shape();
@@ -2014,29 +2141,21 @@ function sharkGeometry(kind) {
         const head = placeFin(h, V(1, 0, 0), V(0, 0, 1), V(0, 0.03, 2.3), 0.11);
         parts.push(tagFin(head, 4));
     }
-    if (kind === 'goblin') {
-        // low, rounded fins set far back; a long, low tail with almost no lower lobe
-        fin(finShape({ span: 0.42, chord: 0.62, sweep: 0.42, hollow: 0.1, bow: 0.4, tipRound: 0.14 }), back, V(0, 1, 0), V(0, top(-0.25) - 0.03, -0.25), 0.05);
-        fin(finShape({ span: 0.4, chord: 0.6, sweep: 0.4, hollow: 0.1, bow: 0.4, tipRound: 0.14 }), back, V(0, 1, 0), V(0, top(-1.0) - 0.03, -1.0), 0.05);
-        [-1, 1].forEach((sx) => fin(finShape({ span: 0.8, chord: 0.62, sweep: 0.62, hollow: 0.12, bow: 0.25, tipRound: 0.07 }), V(sx * 0.1, 0, -1), V(sx, -0.55, -0.35), V(sx * side(0.9) * 0.7, bot(0.9) * 0.55, 0.9), 0.045, 2));
-        [-1, 1].forEach((sx) => fin(finShape({ span: 0.42, chord: 0.46, sweep: 0.36, hollow: 0.1, bow: 0.3, tipRound: 0.07 }), back, V(sx * 0.6, -1, -0.2), V(sx * 0.1, bot(-0.6) * 0.85, -0.6), 0.04));
-        fin(finShape({ span: 0.4, chord: 0.62, sweep: 0.3, hollow: 0.05, bow: 0.4, tipRound: 0.12 }), back, V(0, -1, 0), V(0, bot(-1.2) + 0.03, -1.2), 0.04);
-        fin(finShape({ span: 0.5, chord: 1.55, sweep: 1.4, hollow: 0.08, bow: 0.5, tipRound: 0.1 }), back, V(0, 1, -2.2), V(0, 0.08, -1.9), 0.05, 3);
-        // the long, flat, blade-like snout
-        const b = new THREE.Shape();
-        b.moveTo(-0.12, 0);
-        b.bezierCurveTo(-0.26, 0.4, -0.27, 1.1, -0.14, 1.45);
-        b.quadraticCurveTo(0, 1.62, 0.14, 1.45);
-        b.bezierCurveTo(0.27, 1.1, 0.26, 0.4, 0.12, 0);
-        b.lineTo(-0.12, 0);
-        const blade = placeFin(b, V(1, 0, 0), V(0, 0.06, 1), V(0, 0.1, 2.05), 0.06);
-        parts.push(tagFin(blade, 4));
-        // protruding jaw slung beneath the snout
-        let jaw = new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5);
-        jaw.scale(0.22, 0.15, 0.36);
-        jaw.translate(0, -0.2, 2.3);
-        jaw = jaw.toNonIndexed();
-        parts.push(tagFin(jaw, 5));
+    // eyes: real geometry sitting on the skin (aFin 6)
+    const eyeSpots = {
+        white: { z: 1.95, r: 0.064 },
+    };
+    if (kind === 'hammer') {
+        [-1, 1].forEach((sx) => { let e = new THREE.SphereGeometry(0.068, 14, 10); e.translate(sx * 1.31, 0.03, 2.31); parts.push(tagFin(e.toNonIndexed(), 6)); });
+    } else {
+        const { z, r } = eyeSpots[kind];
+        const sec = sharkSection(kind, (z + SHARK_LEN) / (2 * SHARK_LEN));
+        [-1, 1].forEach((sx) => {
+            let e = new THREE.SphereGeometry(r, 14, 10);
+            e.scale(0.72, 0.95, 1.15);
+            e.translate(sx * sec.w * 0.91, sec.yc + sec.ht * 0.3, z);
+            parts.push(tagFin(e.toNonIndexed(), 6));
+        });
     }
     parts.forEach((g) => { if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count * 2).fill(0), 2)); });
     return mergeGeometries(parts);
@@ -2044,50 +2163,487 @@ function sharkGeometry(kind) {
 
 const SHARK_SKIN = {
     white: /* glsl */`
-        // countershading with a ragged boundary, black-tipped pectorals underneath
-        float edge = vLocal.y + 0.05 + sin(vLocal.z * 2.6) * 0.06 + snoise(vLocal * 3.0) * 0.05;
-        vec3 back = mix(vec3(0.24, 0.3, 0.36), vec3(0.34, 0.39, 0.44), snoise(vLocal * 1.4) * 0.5 + 0.5);
-        vec3 albedo = mix(vec3(0.9, 0.92, 0.93), back, smoothstep(-0.05, 0.05, edge));
-        if (vFin > 1.5 && vFin < 2.5) albedo = mix(albedo, vec3(0.05), smoothstep(1.2, 1.55, length(vLocal.xy * vec2(1.0, 1.4))) * step(vLocal.y, -0.4));
-        if (vFin > 2.5 && vFin < 3.5) albedo = back * 0.9;
-        float gloss = 1.0;`,
+        // fine skin grain and a faint bump, so it doesn't read as smooth plastic
+        float grain = snoise(vLocal * 26.0) * 0.5 + 0.5;
+        n = normalize(n + vec3(snoise(vLocal * 34.0), snoise(vLocal * 34.0 + 7.1), snoise(vLocal * 34.0 + 13.7)) * 0.025);
+        // the countershading line: sharp but ragged, with lobes and blotches, rising over the head
+        float e1 = snoise(vLocal * vec3(1.3, 2.2, 1.7)) * 0.075;
+        float e2 = snoise(vLocal * vec3(4.5, 7.0, 5.5)) * 0.028;
+        float edge = vLocal.y + 0.02 + sin(vLocal.z * 2.2 + 1.0) * 0.035 + e1 + e2 + smoothstep(1.2, 2.1, vLocal.z) * 0.03;
+        float mott = snoise(vLocal * vec3(2.6, 4.5, 2.6)) * 0.5 + 0.5;
+        vec3 back = mix(vec3(0.19, 0.215, 0.24), vec3(0.29, 0.305, 0.32), mott) * vec3(1.03, 1.0, 0.95);  // slate with a bronze cast
+        back *= (0.9 + 0.1 * grain) * (1.0 - smoothstep(0.08, 0.4, vLocal.y) * 0.18);              // darker along the spine
+        vec3 belly = vec3(0.84, 0.85, 0.85) * (0.975 + 0.025 * grain);
+        float k = smoothstep(-0.012, 0.012, edge);
+        vec3 albedo = mix(belly, back, k);
+        albedo *= 1.0 - smoothstep(0.0, 0.025, edge) * smoothstep(0.09, 0.025, edge) * 0.14;      // darker rim above the line
+        // old scratches and bite scars
+        float scr = 1.0 - abs(snoise(vec3(vLocal.z * 1.6 + vLocal.y * 0.7, vLocal.y * 7.5, vLocal.x * 4.0)));
+        float scar = smoothstep(0.988, 0.997, scr) * step(-0.5, vLocal.z) * smoothstep(0.35, 0.6, snoise(vLocal * 0.9 + 3.0));   // only in a few patches
+        albedo = mix(albedo, mix(vec3(0.42, 0.44, 0.46), vec3(0.95), 1.0 - k), scar * 0.3);
+        // ampullae of Lorenzini: rows of dark pores on the snout
+        vec2 pg = vec2(vLocal.z * 55.0, atan(vLocal.y, vLocal.x) * 14.0);
+        float pr = fract(sin(dot(floor(pg), vec2(12.9898, 78.233))) * 43758.5);
+        float pore = smoothstep(0.14, 0.05, length(fract(pg) - 0.5 + (pr - 0.5) * 0.4)) * step(0.7, pr) * smoothstep(2.25, 2.45, vLocal.z);
+        albedo *= 1.0 - pore * 0.3;
+        if (vFin > 1.5 && vFin < 2.5) {
+          // pectorals: slate on top, white beneath with the great white's black tips
+          albedo = mix(belly * 0.93, back * 0.85, smoothstep(-0.15, 0.15, vNr.y));
+          albedo = mix(albedo, vec3(0.05), smoothstep(0.75, 1.05, length(vLocal.xz - vec2(0.0, 0.9)) / 1.2) * step(vNr.y, 0.0));
+        } else if (vFin > 0.5 && vFin < 3.5) albedo = mix(albedo, back * 0.75, 0.5);
+        float gloss = 0.7;`,
     hammer: /* glsl */`
-        float edge = vLocal.y + 0.12 + snoise(vLocal * 2.0) * 0.04;
-        vec3 back = mix(vec3(0.44, 0.42, 0.36), vec3(0.52, 0.5, 0.43), snoise(vLocal * 1.6) * 0.5 + 0.5);
-        vec3 albedo = mix(vec3(0.86, 0.86, 0.82), back, smoothstep(-0.12, 0.08, edge));
-        if (vFin > 3.5) albedo = mix(back, vec3(0.8, 0.8, 0.76), step(vLocal.y, -0.02));
-        float gloss = 0.9;`,
-    goblin: /* glsl */`
-        // soft, pink, slightly see-through skin with bluish fin margins
-        vec3 albedo = mix(vec3(0.96, 0.7, 0.68), vec3(0.82, 0.55, 0.6), smoothstep(-0.4, 0.4, vLocal.y));
-        albedo *= 0.92 + snoise(vLocal * 2.5) * 0.08;
-        if (vFin > 0.5 && vFin < 3.5) albedo = mix(albedo, vec3(0.55, 0.62, 0.8), 0.35);
-        if (vFin > 4.5) {
-          // the jaw: dark gums with rows of needle teeth
-          float teeth = smoothstep(0.35, 0.0, abs(fract(atan(vLocal.x, vLocal.z - 2.3) * 9.0) - 0.5)) * smoothstep(-0.26, -0.21, vLocal.y);
-          albedo = mix(vec3(0.35, 0.12, 0.14), vec3(0.95, 0.93, 0.85), teeth);
-        }
-        float gloss = 0.5;`,
+        float edge = vLocal.y + 0.1 + snoise(vLocal * 2.0) * 0.04;
+        vec3 back = mix(vec3(0.42, 0.4, 0.34), vec3(0.5, 0.48, 0.41), snoise(vLocal * 1.6) * 0.5 + 0.5);
+        vec3 albedo = mix(vec3(0.84, 0.84, 0.8), back, smoothstep(-0.1, 0.08, edge));
+        if (vFin > 3.5 && vFin < 4.5) albedo = mix(back, vec3(0.78, 0.78, 0.74), step(vNr.y, -0.2));
+        if (vFin > 0.5 && vFin < 3.5) albedo = mix(albedo, back * 0.85, 0.4);
+        float gloss = 0.85;`,
 };
 
 function makeShark(U, kind) {
-    const eye = { white: [0.2, 0.1, 1.95], hammer: [1.3, 0.03, 2.31], goblin: [0.14, 0.08, 1.85] }[kind];
+    const uniforms = {
+        ...U,
+        uBeat: { value: Math.random() * 6 },      // tail-beat phase (integrated on the CPU)
+        uAmp: { value: 0.18 },
+        uBend: { value: 0 },
+        uGape: { value: 0.1 },
+        // mouth crescent: front z, how far the corners sweep back, angular half-span, enabled
+        uMouth: { value: kind === 'white' ? new THREE.Vector4(2.3, 1.82, -0.23, -0.15) : new THREE.Vector4(2.16, 1.76, -0.19, -0.16) },  // front z, corner z, mouth height at the corner, at the front
+    };
     const mat = new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
-        uniforms: { ...U, uPhase: { value: Math.random() * 6 }, uSwim: { value: kind === 'goblin' ? 1.4 : kind === 'hammer' ? 2.4 : 1.9 }, uEye: { value: new THREE.Vector3(...eye) } },
+        uniforms,
         vertexShader: /* glsl */`
-            uniform float uTime, uPhase, uSwim;
+            uniform float uBeat, uAmp, uBend, uGape;
             attribute float aFin;
-            varying vec3 vW; varying vec3 vN; varying vec3 vLocal; varying float vFin;
+            varying vec3 vW; varying vec3 vN; varying vec3 vNr; varying vec3 vT; varying vec3 vLocal; varying float vFin; varying float vU;
             void main(){
               vec3 p = position;
-              // travelling wave that grows toward the tail; the head counter-yaws a little
-              float k = smoothstep(1.4, -3.8, p.z);
-              float s = uTime * uSwim + uPhase - p.z * 0.75;
-              float sway = sin(s) * 0.5 * k * k - sin(uTime * uSwim + uPhase) * 0.04 * smoothstep(0.5, 2.6, p.z);
-              p.x += sway;
-              vec3 nn = normal + vec3(cos(s) * 0.3 * k, 0.0, 0.0);
-              vLocal = position; vFin = aFin;
+              float u = (2.6 - position.z) / 5.2;                      // 0 snout .. 1 tail root, >1 caudal fin
+              float uc = clamp(u, 0.0, 1.6);
+              // carangiform swimming: the travelling wave grows steeply over the rear third
+              float env = 0.03 + 0.97 * pow(min(uc, 1.3), 2.4);
+              float wave = uBeat - uc * 4.4;
+              float lat = sin(wave) * uAmp * env;
+              lat -= sin(uBeat) * uAmp * 0.07 * smoothstep(0.4, 0.0, uc);   // head counter-yaw
+              // the caudal fin flexes and lags; the heterocercal upper lobe bends the most
+              float finFlex = smoothstep(0.9, 1.3, uc);
+              lat += sin(wave - 0.9) * uAmp * 0.6 * finFlex * (1.0 + clamp(position.y, 0.0, 1.5) * 0.6);
+              // turning: the whole body curves into the turn
+              lat += uBend * (uc - 0.3) * (uc - 0.3) * 1.7;
+              p.x += lat;
+              float slope = (cos(wave) * uAmp * env * 4.4 + uBend * 2.0 * (uc - 0.3) * 1.7) / 5.2;
+              vec3 nn = normalize(vec3(normal.x, normal.y, normal.z - normal.x * slope));
+              vLocal = position; vFin = aFin; vU = u; vNr = normal;
+              vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz;
+              vN = normalize(mat3(modelMatrix) * nn);
+              vT = normalize(mat3(modelMatrix) * vec3(-slope, 0.0, 1.0));
+              gl_Position = projectionMatrix * viewMatrix * w;
+            }`,
+        fragmentShader: /* glsl */`
+            ${WATER}
+            ${NOISE}
+            uniform float uGape; uniform vec4 uMouth;
+            varying vec3 vW; varying vec3 vN; varying vec3 vNr; varying vec3 vT; varying vec3 vLocal; varying float vFin; varying float vU;
+            void main(){
+              vec3 n = normalize(vN);
+              if (!gl_FrontFacing) n = -n;
+              vec3 V = normalize(cameraPosition - vW);
+              // eyes: glossy black with a deep blue iris ring and a sharp catch-light
+              if (vFin > 5.5 && vFin < 6.5) {
+                float rim = pow(1.0 - max(dot(n, V), 0.0), 2.0);
+                vec3 c = vec3(0.005, 0.008, 0.012) + vec3(0.03, 0.06, 0.1) * rim;
+                vec3 Ls = normalize(vec3(0.25, 1.0, 0.35));
+                c += vec3(0.9, 0.97, 1.0) * pow(max(dot(reflect(-Ls, n), V), 0.0), 140.0) * (0.15 + sunAt(vW.y) * 0.6);
+                c += vec3(0.9, 0.97, 1.0) * pow(max(dot(reflect(-uLampDir, n), V), 0.0), 90.0) * uLamp * 2.0;
+                gl_FragColor = vec4(fogWater(c, vW), 1.0);
+                return;
+              }
+              ${SHARK_SKIN[kind]}
+              float mouthM = 0.0; vec3 mouthC = vec3(0.0);
+              if (vFin < 0.5 && uMouth.y > 0.0) {
+                // a straight mouth: a flat, slightly tilted cut through the lower jaw. From the side it is
+                // a straight line; underneath, the two sides meet in a straight line across the jaw.
+                float zc = uMouth.y, zf = uMouth.x;
+                float k = (uMouth.w - uMouth.z) / (zf - zc);                 // tilt of the cut
+                float yl = uMouth.z + k * (vLocal.z - zc);
+                if (vLocal.z > zc - 0.05 && vLocal.z < zf + 0.2 && vLocal.y < 0.0) {
+                  vec3 np = normalize(vec3(0.0, 1.0, -k));
+                  float cs = dot(normalize(vNr), np);
+                  float dd = (vLocal.y - yl) * inversesqrt(1.0 + k * k) / max(sqrt(max(1.0 - cs * cs, 0.0)), 0.2);
+                  float aa = fwidth(dd) * 1.5 + 1e-5;
+                  float fz = smoothstep(zc - 0.04, zc + 0.16, vLocal.z);        // rounded corners
+                  float open = (0.034 + 0.016 * uGape) * fz;
+                  float seam = smoothstep(open + aa * 2.0, open - aa, abs(dd)) * smoothstep(zc - 0.05, zc - 0.03, vLocal.z);
+                  float q = dd / max(open, 1e-4);                               // +1 upper jaw edge, -1 lower
+                  // inside the mouth: dark red throat, pink gums along both jaws
+                  vec3 throat = mix(vec3(0.05, 0.01, 0.015), vec3(0.26, 0.05, 0.06), smoothstep(0.3, 0.75, abs(q)));
+                  vec3 inner = mix(throat, vec3(0.62, 0.36, 0.37), smoothstep(0.6, 0.85, q));      // upper gum
+                  inner = mix(inner, vec3(0.55, 0.32, 0.33), smoothstep(-0.65, -0.88, q));          // lower gum
+                  // teeth: broad triangles hanging from the upper gum, slender spikes rising from the lower
+                  float sl = vLocal.z + abs(vLocal.x) * 0.6;                     // runs along the jaw
+                  float tk = sl * 17.0, fr = fract(tk);
+                  float hsh = fract(sin(floor(tk) * 37.7) * 4375.5);
+                  float tri = 1.0 - abs(fr - 0.5) * 2.0;                           // 1 at a tooth's centre
+                  float tipU = 0.72 - (0.3 + 0.3 * hsh) * pow(tri, 1.1) + sin(fr * 70.0) * 0.025 * tri;   // serrated edges            // uneven lengths              // how far down this tooth reaches
+                  float upper = smoothstep(tipU - 0.1, tipU + 0.12, q) * smoothstep(0.86, 0.74, q) * smoothstep(0.15, 0.35, tri) * step(0.12, hsh);
+                  float frl = fract(tk + 0.5), tril = 1.0 - abs(frl - 0.5) * 2.0;
+                  float tipL = -0.78 + pow(tril, 2.6) * 0.3;                       // narrower, pointed
+                  float lower = smoothstep(tipL + 0.1, tipL - 0.1, q) * smoothstep(-0.88, -0.76, q) * smoothstep(0.35, 0.6, tril) * 0.8;
+                  float teethOn = smoothstep(zc + 0.04, zc + 0.14, vLocal.z);
+                  vec3 toothC = mix(vec3(0.7, 0.64, 0.58), vec3(0.93, 0.92, 0.88), smoothstep(0.75, 0.25, q)) * (0.72 + 0.28 * tri);   // ivory, darker at the root and edges
+                  inner = mix(inner, inner * vec3(0.8, 0.6, 0.62), smoothstep(0.4, 0.0, tri) * smoothstep(0.6, 0.85, q) * 0.6);   // grooves between tooth roots
+                  inner = mix(inner, toothC, max(upper, lower * 0.95) * teethOn);
+                  albedo = mix(albedo, inner, seam);
+                  mouthM = seam; mouthC = inner;
+                  // lips: a pale lower lip catching light, a soft shadow under the upper lip
+                  albedo = mix(albedo, albedo * vec3(1.05, 0.98, 0.98), smoothstep(-open - 0.015, -open, dd) * step(dd, -open) * fz);
+                  // the upper lip overhangs: a soft shadow just above the line
+                  albedo *= 1.0 - smoothstep(open + 0.012, open, dd) * step(open, dd) * 0.25 * smoothstep(zc - 0.05, zc + 0.05, vLocal.z);
+                  // the upper lip fold: a soft crease a little above the mouth, running back past the corner
+                  float fold = smoothstep(0.012, 0.0, abs(dd - open - 0.04 - (zf - vLocal.z) * 0.02)) * smoothstep(zc - 0.12, zc + 0.05, vLocal.z) * smoothstep(zf, zf - 0.2, vLocal.z);
+                  albedo *= 1.0 - fold * 0.22;
+                  // the lower jaw is pale
+                  albedo = mix(albedo, vec3(0.88, 0.88, 0.87), smoothstep(-open, -open - 0.04, dd) * smoothstep(-open - 0.2, -open - 0.06, dd) * 0.4 * fz);
+                }
+              }
+              if (vFin < 0.5) {
+                // five gill slits on each flank
+                float side = smoothstep(0.55, 0.75, abs(vNr.x));
+                float gz = vLocal.z - 1.12;
+                float slits = smoothstep(0.42, 0.47, abs(fract(gz * 9.0) - 0.5)) * step(0.0, gz) * step(gz, 0.55) * side * smoothstep(0.32, 0.1, abs(vLocal.y));
+                albedo *= 1.0 - slits * 0.5;
+
+              }
+              vec3 c = shadeWater(albedo, n, vW);
+              // the mouth sits under the head, in shade; a little fill keeps the gums and teeth readable
+              c = mix(c, mouthC * (0.1 + 0.45 * sunAt(vW.y)) + c * 0.4, mouthM * 0.6);
+              // soft sky light from above, dim bounce from below, so the form reads as a solid body
+              c += albedo * mix(vec3(0.01, 0.02, 0.03), vec3(0.08, 0.13, 0.17), n.y * 0.5 + 0.5) * sunAt(vW.y);
+              // dermal denticles give shark skin a streaky, anisotropic sheen along the body
+              vec3 Ls = normalize(vec3(0.25, 1.0, 0.35));
+              vec3 H = normalize(Ls + V);
+              float th = dot(normalize(vT), H);
+              float aniso = pow(sqrt(max(0.0, 1.0 - th * th)), 70.0) * max(dot(n, Ls), 0.0);
+              c += vec3(0.7, 0.88, 1.0) * aniso * sunAt(vW.y) * 0.55 * gloss;
+              vec3 Hl = normalize(-uLampDir + V);
+              float thl = dot(normalize(vT), Hl);
+              c += lampLight(vW, n) * pow(sqrt(max(0.0, 1.0 - thl * thl)), 60.0) * 1.6 * gloss;
+              c += vec3(0.5, 0.75, 0.95) * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.1 * sunAt(vW.y);
+              gl_FragColor = vec4(fogWater(c, vW), 1.0);
+            }`,
+    });
+    const mesh = new THREE.Mesh(sharkGeometry(kind), mat);
+    mesh.frustumCulled = false;
+    mesh.rotation.order = 'YXZ';
+    return mesh;
+}
+
+/* ----- shark behaviour: wander, cruise, burst, bank into turns ----- */
+const SHARK_TRAITS = {
+    white: { cruise: 2.6, burst: 8.5, turn: 0.42, beat: 0.34, amp: 0.17 },
+    hammer: { cruise: 2.8, burst: 6.0, turn: 0.55, beat: 0.55, amp: 0.19 },
+};
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+class SharkAgent {
+    constructor(mesh, kind) {
+        this.mesh = mesh;
+        this.kind = kind;
+        this.tr = SHARK_TRAITS[kind];
+        this.pos = mesh.position;
+        this.yaw = Math.random() * 6.28;
+        this.pitch = 0;
+        this.bend = 0;
+        this.roll = 0;
+        this.speed = this.tr.cruise;
+        this.target = new THREE.Vector3();
+        this.retarget = 0;
+        this.burst = 0;
+        this.u = mesh.material.uniforms;
+        this.mult = rand(0.8, 1.2);          // individual pace and rhythm
+        this.turnMult = rand(0.75, 1.3);
+        this.solo = 0;
+    }
+    steer(dt, extraSpeed = 0) {
+        const dx = this.target.x - this.pos.x, dy = this.target.y - this.pos.y, dz = this.target.z - this.pos.z;
+        const want = Math.atan2(dx, dz);
+        const diff = wrapAngle(want - this.yaw);
+        const maxTurn = this.tr.turn * this.turnMult * (this.burst > 0 ? 1.6 : 1);
+        const turnRate = clamp(diff * 0.7, -maxTurn, maxTurn);
+        this.yaw += turnRate * dt;
+        const horiz = Math.hypot(dx, dz);
+        this.pitch += (clamp(Math.atan2(dy, horiz), -0.35, 0.35) - this.pitch) * Math.min(1, dt * 1.5);
+        if (this.burst > 0) this.burst -= dt;
+        const goal = (this.burst > 0 ? this.tr.burst : this.tr.cruise) * this.mult + extraSpeed;
+        this.speed += (goal - this.speed) * Math.min(1, dt * (this.burst > 0 ? 2.5 : 0.8));
+        // the body curves into the turn and banks
+        this.bend += (-turnRate * 0.55 - this.bend) * Math.min(1, dt * 3);
+        this.roll += (-turnRate * 0.45 - this.roll) * Math.min(1, dt * 2);
+        const cp = Math.cos(this.pitch);
+        this.pos.x += Math.sin(this.yaw) * cp * this.speed * dt;
+        this.pos.z += Math.cos(this.yaw) * cp * this.speed * dt;
+        this.pos.y += Math.sin(this.pitch) * this.speed * dt;
+        this.mesh.rotation.set(-this.pitch, this.yaw, this.roll);
+        // tail beat: faster and stronger with speed
+        this.u.uBeat.value += Math.PI * 2 * (this.tr.beat * this.mult + this.speed * 0.12) * dt;
+        this.u.uAmp.value = this.tr.amp * (0.8 + Math.min(this.speed / this.tr.cruise, 2.5) * 0.22);
+        this.u.uBend.value = this.bend;
+        // the mouth hangs slightly open, and gapes when it lunges
+        this.u.uGape.value += ((this.burst > 0 ? 1 : 0.45) - this.u.uGape.value) * Math.min(1, dt * 3);
+        return horiz;
+    }
+}
+
+// A group of sharks that wander on the open side of the screen within a depth band.
+class SharkGroup {
+    constructor(U, { kind, species, count, band, scale, school = false, zone = { x: [-10, 28], z: [-34, -6], spawnX: [12, 30], spawnZ: [-48, -34] } }) {
+        this.species = species;
+        this.zone = zone;
+        this.kind = kind;
+        this.band = band;
+        this.school = school;
+        this.object = new THREE.Group();
+        this.items = [];
+        this.agents = [];
+        for (let i = 0; i < count; i++) {
+            const m = makeShark(U, kind);
+            m.scale.setScalar(scale * rand(0.88, 1.1));
+            this.object.add(m);
+            this.items.push(m);
+            const a = new SharkAgent(m, kind);
+            a.slot = new THREE.Vector3(rand(-10, 10), rand(-3, 3), rand(-9, 9));
+            a.lane = i;
+            a.yOff = count > 1 ? -5.5 + (9 * i) / (count - 1) + rand(-1, 1) : rand(-2.5, 1.5);
+            a.yPhase = rand(0, 6.28);
+            a.wander = rand(2, 6);
+            this.agents.push(a);
+        }
+        this.object.visible = false;
+        this.focus = new THREE.Vector3();
+        this.radius = 3.2 * scale;
+        this.schoolTarget = new THREE.Vector3();
+        this.retarget = 0;
+        this.prey = null;
+        this.preyTimer = rand(6, 12);
+    }
+    pickTarget(ctx, out, a) {
+        const side = ctx.side ?? 1;
+        const [top, bottom] = this.band;
+        let z = rand(...this.zone.z);
+        // each individual keeps to its own distance band, so they never travel as a clump
+        if (a && this.zone.lanes) {
+            const [z0, z1] = this.zone.z, n = this.agents.length, w = (z1 - z0) / n;
+            z = z0 + w * (a.lane + rand(0.1, 0.9));
+        }
+        return out.set(side * rand(...this.zone.x), clamp(ctx.camY + rand(-3.5, 2.5), bottom, top), z);
+    }
+    // a destination well away from where it is now, so each leg is a long, straight-ish cruise
+    pickFarTarget(ctx, a) {
+        for (let k = 0; k < 6; k++) {
+            this.pickTarget(ctx, a.target, a);
+            if (Math.abs(a.target.x - a.pos.x) < 14) continue;
+            // and not where another shark is already heading
+            if (this.agents.every((o) => o === a || o.target.distanceTo(a.target) > 12)) return;
+        }
+    }
+    spawn(ctx) {
+        // enter from the murk, already swimming
+        this.agents.forEach((a, i) => {
+            const side = ctx.side ?? 1;
+            if (this.zone.lanes) {
+                // staggered entries: different sides, distances and headings
+                const dir = i % 2 ? -1 : 1;
+                a.pos.set(dir * side * rand(...this.zone.spawnX), clamp(ctx.camY + a.yOff, this.band[1], this.band[0]),
+                    this.zone.spawnZ[0] + (this.zone.spawnZ[1] - this.zone.spawnZ[0]) * (i + rand(0, 1)) / this.agents.length);
+                a.yaw = Math.atan2(-dir * side, 1) + rand(-0.7, 0.7);
+            } else {
+                a.pos.set(side * rand(...this.zone.spawnX), clamp(ctx.camY + rand(-4, 3), this.band[1], this.band[0]), rand(...this.zone.spawnZ));
+                a.yaw = Math.atan2(-side, 1) + rand(-0.4, 0.4);
+            }
+            a.retarget = 0;
+            if (this.school) a.pos.add(a.slot);
+        });
+        this.retarget = 0;
+    }
+    update(t, dt, ctx) {
+        const [top, bottom] = this.band;
+        // switch on far beyond fog range so nothing visibly pops in
+        const near = nearBand(ctx.camY, this.band);
+        if (near && !this.active) this.spawn(ctx);
+        this.active = near;
+        this.object.visible = near;
+        if (!near) return;
+        if (this.school) {
+            this.retarget -= dt;
+            if (this.retarget <= 0) { this.pickTarget(ctx, this.schoolTarget); this.retarget = rand(7, 12); }
+        }
+        let best = Infinity;
+        this.agents.forEach((a) => {
+            let extra = 0;
+            if (this.school) {
+                // loose schooling: each slot wanders, and now and then one breaks away to explore
+                a.slot.x += (Math.random() - 0.5) * dt * 2.2; a.slot.y += (Math.random() - 0.5) * dt * 0.9; a.slot.z += (Math.random() - 0.5) * dt * 2.2;
+                a.slot.x = clamp(a.slot.x, -11, 11); a.slot.y = clamp(a.slot.y, -3, 3); a.slot.z = clamp(a.slot.z, -10, 10);
+                if (a.solo > 0) {
+                    a.solo -= dt;
+                    if (a.pos.distanceTo(a.target) < 3) this.pickTarget(ctx, a.target);
+                } else {
+                    a.target.copy(this.schoolTarget).add(a.slot);
+                    if (Math.random() < dt * 0.08) { a.solo = rand(5, 11); this.pickTarget(ctx, a.target); }
+                }
+            } else {
+                a.retarget -= dt;
+                const reached = a.pos.distanceTo(a.target) < 5;
+                if (a.retarget <= 0 || reached) { this.pickFarTarget(ctx, a); a.retarget = rand(12, 22); }
+                // mid-leg, the route meanders a little so no two legs look alike
+                if (this.zone.lanes) {
+                    a.wander -= dt;
+                    if (a.wander <= 0) { a.target.x += rand(-7, 7); a.target.z += rand(-4, 4); a.wander = rand(3, 7); }
+                    // personal space: drift away from any other hammerhead that gets close
+                    this.agents.forEach((o) => {
+                        if (o === a) return;
+                        const dx = a.pos.x - o.pos.x, dz = a.pos.z - o.pos.z, d2 = dx * dx + dz * dz;
+                        if (d2 < 100) { a.target.x += dx * dt * 1.5; a.target.z += dz * dt * 1.5; }
+                    });
+                    a.target.x = clamp(a.target.x, -32, 32);
+                    a.target.z = clamp(a.target.z, this.zone.z[0] - 4, this.zone.z[1]);
+                }
+                // the great white makes runs at the sardine school
+                if (this.prey && this.prey.mesh.visible) {
+                    this.preyTimer -= dt;
+                    if (this.preyTimer <= 0) {
+                        a.target.copy(this.prey.center);
+                        a.burst = 2.2;
+                        a.retarget = 3;
+                        this.preyTimer = rand(9, 15);
+                    }
+                }
+            }
+            // vertical leash: stay around your depth (within the zone) instead of where you first approached
+            const [top, bottom] = this.band;
+            const wantY = clamp(ctx.camY, bottom, top) + a.yOff + Math.sin(t * 0.08 + a.yPhase) * 1.8;
+            a.target.y = wantY;
+            a.pos.y += (wantY - a.pos.y) * Math.min(1, dt * 0.9);
+            a.steer(dt, extra);
+            // keep them out of your face
+            const d = a.pos.distanceTo(ctx.camera.position);
+            if (d < 6) { a.target.set(a.pos.x + (a.pos.x >= 0 ? 16 : -16), a.pos.y, a.pos.z - 14); a.retarget = rand(6, 10); }
+            if (d < best) { best = d; this.focus.copy(a.pos); }
+        });
+    }
+    get position() { return this.items[0].position; }
+}
+
+/* =========================================================
+   Sperm whale: dives to ~2,000 m to hunt squid by sonar.
+   Huge boxy head, a narrow underslung jaw full of teeth, wrinkled skin
+   scarred by squid suckers, and slow vertical fluke strokes.
+   ========================================================= */
+const SPERM_HALF = 7; // body runs z = -7 (flukes) .. +7 (front of the head)
+const SPERM_PROFILE = {
+    t:  [0.00, 0.08, 0.2, 0.36, 0.5, 0.6, 0.68, 0.78, 0.88, 0.93, 0.965, 0.985, 0.996, 1.0],
+    w:  [0.10, 0.26, 0.62, 0.98, 1.12, 1.14, 1.1, 1.06, 1.02, 0.98, 0.9, 0.76, 0.5, 0.0],
+    h:  [0.12, 0.32, 0.78, 1.16, 1.3, 1.36, 1.42, 1.46, 1.44, 1.38, 1.26, 1.08, 0.74, 0.0],
+    q:  [0.9, 0.9, 0.88, 0.85, 0.75, 0.6, 0.48, 0.4, 0.36, 0.38, 0.44, 0.55, 0.7, 0.8], // 1 = round, low = boxy
+    yc: [0.12, 0.1, 0.05, 0.0, 0.0, 0.05, 0.12, 0.18, 0.2, 0.22, 0.26, 0.3, 0.32, 0.32],
+};
+function spermSection(t) {
+    const b = SPERM_PROFILE;
+    return { w: sample(b.w, b.t, t), h: sample(b.h, b.t, t), q: sample(b.q, b.t, t), yc: sample(b.yc, b.t, t) };
+}
+function spermGeometry() {
+    const rings = 110, seg = 36;
+    const pos = [], uv = [], tag = [], idx = [];
+    const pushTube = (count, fn, tagV) => {
+        const base = pos.length / 3;
+        for (let i = 0; i <= count; i++) {
+            for (let j = 0; j <= seg; j++) {
+                const [x, yy, z] = fn(i / count, (j / seg) * Math.PI * 2);
+                pos.push(x, yy, z); uv.push(j / seg, i / count); tag.push(tagV);
+            }
+        }
+        for (let i = 0; i < count; i++) for (let j = 0; j < seg; j++) {
+            const a = base + i * (seg + 1) + j, b = a + seg + 1;
+            idx.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+    };
+    // body + head
+    pushTube(rings, (t, a) => {
+        const { w, h, q, yc } = spermSection(t);
+        const s = Math.sin(a), c = Math.cos(a);
+        let x = Math.sign(c) * Math.pow(Math.abs(c), q) * w;
+        let yy = yc + Math.sign(s) * Math.pow(Math.abs(s), q) * h * (s < 0 ? 0.92 : 1);
+        const z = -SPERM_HALF + 2 * SPERM_HALF * t;
+        // low dorsal hump and a row of "knuckles" toward the tail
+        if (s > 0.6) {
+            yy += 0.32 * Math.exp(-Math.pow((z + 1.4) / 0.9, 2)) * (s - 0.6) / 0.4;
+            yy += 0.08 * Math.max(0, Math.sin((z + 2.0) * 5.0)) * smoothstepJS(-1.8, -2.2, z) * smoothstepJS(-5.6, -4.8, z) * (s - 0.6) / 0.4;
+        }
+        return [x, yy, z];
+    }, 0);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('aTag', new THREE.Float32BufferAttribute(tag, 1));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const parts = [g.toNonIndexed()];
+    const withTag = (geo, v) => { geo = geo.index ? geo.toNonIndexed() : geo; geo.setAttribute('aTag', new THREE.Float32BufferAttribute(new Array(geo.attributes.position.count).fill(v), 1)); if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(geo.attributes.position.count * 2).fill(0), 2)); return geo; };
+    // small paddle flippers
+    [-1, 1].forEach((sx) => {
+        const fl = new THREE.SphereGeometry(1, 16, 10);
+        fl.scale(1.0, 0.08, 0.45);
+        fl.rotateY(sx * -0.5);
+        fl.rotateZ(sx * -0.35);
+        fl.translate(sx * 1.45, -0.7, 2.5);
+        parts.push(withTag(fl, 3));
+    });
+    // broad, notched flukes
+    const fs = new THREE.Shape();
+    fs.moveTo(0, 0);
+    fs.bezierCurveTo(0.9, -0.2, 2.2, -0.3, 3.1, -1.3);
+    fs.bezierCurveTo(2.2, -1.1, 1.0, -1.05, 0, -0.62);
+    fs.bezierCurveTo(-1.0, -1.05, -2.2, -1.1, -3.1, -1.3);
+    fs.bezierCurveTo(-2.2, -0.3, -0.9, -0.2, 0, 0);
+    let fluke = new THREE.ExtrudeGeometry(fs, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2, curveSegments: 20 });
+    fluke.translate(0, 0, -0.05);
+    fluke.scale(1.3, 1.3, 1.6);
+    fluke.rotateX(Math.PI / 2);           // lie flat; shape y (negative) points back along -z
+    fluke.translate(0, 0.1, -SPERM_HALF + 0.35);
+    parts.push(withTag(fluke, 3));
+    // eyes, small and far back
+    [-1, 1].forEach((sx) => {
+        const e = new THREE.SphereGeometry(0.07, 12, 8);
+        const sec = spermSection(0.66);
+        e.translate(sx * sec.w * 0.98, -0.55, 1.95);
+        parts.push(withTag(e, 4));
+    });
+    return mergeGeometries(parts);
+}
+
+function makeSpermWhale(U) {
+    const mat = new THREE.ShaderMaterial({
+        side: THREE.DoubleSide,
+        uniforms: { ...U, uBeat: { value: 0 }, uAmp: { value: 0.75 }, uJaw: { value: 0 } },
+        vertexShader: /* glsl */`
+            uniform float uBeat, uAmp, uJaw;
+            attribute float aTag;
+            varying vec3 vW; varying vec3 vN; varying vec3 vLocal; varying float vTag; varying vec3 vAxis;
+            void main(){
+              vec3 p = position;
+              vAxis = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0));
+              // the jaw (and its teeth) hinges down a little now and then
+              if (aTag > 0.5 && aTag < 2.5) { float d = p.z - 1.6; p.y -= d * uJaw * 0.12; }
+              // whales swim with vertical strokes: a wave that grows toward the flukes
+              float u = (7.0 - position.z) / 14.0;
+              float env = pow(clamp(u, 0.0, 1.05), 2.6);
+              float wave = uBeat - u * 3.4;
+              p.y += sin(wave) * uAmp * env;
+              float slope = cos(wave) * uAmp * env * 3.4 / 14.0;
+              vec3 nn = normalize(vec3(normal.x, normal.y, normal.z - normal.y * slope));
+              vLocal = position; vTag = aTag;
               vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz;
               vN = normalize(mat3(modelMatrix) * nn);
               gl_Position = projectionMatrix * viewMatrix * w;
@@ -2095,105 +2651,92 @@ function makeShark(U, kind) {
         fragmentShader: /* glsl */`
             ${WATER}
             ${NOISE}
-            uniform vec3 uEye;
-            varying vec3 vW; varying vec3 vN; varying vec3 vLocal; varying float vFin;
+            varying vec3 vW; varying vec3 vN; varying vec3 vLocal; varying float vTag; varying vec3 vAxis;
             void main(){
               vec3 n = normalize(vN);
               if (!gl_FrontFacing) n = -n;
-              ${SHARK_SKIN[kind]}
-              float side = abs(vLocal.x);
-              // gill slits (body only)
-              if (vFin < 0.5) {
-                float gz = vLocal.z - 1.25;
-                float slits = smoothstep(0.455, 0.485, abs(fract(gz * 8.0) - 0.5)) * step(0.0, gz) * step(gz, 0.6) * smoothstep(0.55, 0.75, side / max(0.001, length(vLocal.xy)) ) * step(abs(vLocal.y), 0.3);
-                albedo *= 1.0 - slits * 0.45;
-                // mouth line under the snout
-                float mouth = smoothstep(0.03, 0.0, abs(vLocal.y + 0.24 - (vLocal.z - 2.0) * 0.12 + side * side * 0.5)) * step(1.6, vLocal.z) * step(vLocal.z, 2.45) * step(side, 0.38) * step(vLocal.y, -0.05);
-                albedo = mix(albedo, vec3(0.12, 0.06, 0.06), mouth * 0.75);
-              }
-              // glossy black eyes
-              float e = length((vec3(side, vLocal.y, vLocal.z) - uEye) * vec3(1.0, 1.25, 0.9));
-              float eye = smoothstep(0.085, 0.06, e);
-              albedo = mix(albedo, vec3(0.01, 0.012, 0.015), eye);
               vec3 V = normalize(cameraPosition - vW);
+              if (vTag > 3.5) {
+                vec3 c = vec3(0.01) + vec3(0.9, 0.95, 1.0) * pow(max(dot(reflect(-uLampDir, n), V), 0.0), 60.0) * (0.3 + uLamp);
+                gl_FragColor = vec4(fogWater(c, vW), 1.0);
+                return;
+              }
+              vec3 albedo;
+              if (vTag > 1.5 && vTag < 2.5) {
+                albedo = vec3(0.88, 0.86, 0.78);                                // teeth
+              } else {
+                // lighter grey-brown skin, paler underneath, with soft mottling
+                float mott = snoise(vLocal * 1.3) * 0.5 + 0.5;
+                albedo = mix(vec3(0.36, 0.35, 0.34), vec3(0.46, 0.44, 0.42), mott);
+                albedo = mix(albedo, vec3(0.6, 0.58, 0.56), smoothstep(-0.4, -1.1, vLocal.y) * 0.55);
+                // corrugated, prune-like skin on the flanks behind the head: a real bump, not a stain
+                float corr = smoothstep(1.6, -0.5, vLocal.z) * smoothstep(-6.8, -4.2, vLocal.z) * (1.0 - step(0.5, vTag));
+                float ridge = sin(vLocal.z * 26.0 + snoise(vLocal * vec3(1.5, 2.5, 1.5)) * 4.0);
+                n = normalize(n + normalize(vAxis) * ridge * 0.22 * corr);
+                albedo *= 1.0 - corr * (0.5 - 0.5 * ridge) * 0.12;
+                // long, thin pale scratches (squid beaks) and a few sucker rings
+                float scr = 1.0 - abs(snoise(vec3(vLocal.z * 0.9 + vLocal.y * 0.4, vLocal.y * 5.0, vLocal.x * 5.0)));
+                float scratch = smoothstep(0.975, 0.995, scr) * smoothstep(-1.0, 2.0, vLocal.z);
+                albedo = mix(albedo, vec3(0.74, 0.72, 0.69), scratch * 0.65);
+                // the S-shaped blowhole, front left of the head
+                vec2 bh = vec2(vLocal.x + 0.38 + sin((vLocal.z - 6.3) * 8.0) * 0.04, vLocal.z - 6.3);
+                float blow = smoothstep(0.035, 0.012, abs(bh.x)) * smoothstep(0.24, 0.12, abs(bh.y)) * step(1.25, vLocal.y);
+                albedo = mix(albedo, vec3(0.05, 0.045, 0.045), blow);
+                // a brow fold above the eye
+                float brow = smoothstep(0.08, 0.0, abs(length(vec2(abs(vLocal.x) - 1.07, vLocal.y + 0.42) * vec2(1.0, 1.6)) - 0.2)) * smoothstep(1.4, 2.0, vLocal.z) * smoothstep(2.6, 2.0, vLocal.z);
+                albedo *= 1.0 - brow * 0.25;
+                // round scars from giant squid suckers, all over the head
+                vec2 sg = vLocal.zy * 3.2 + vec2(vLocal.x * 2.0, 0.0);
+                vec2 cell = fract(sg) - 0.5;
+                float rnd = fract(sin(dot(floor(sg), vec2(12.9898, 78.233))) * 43758.5);
+                float ring = smoothstep(0.025, 0.0, abs(length(cell) - (0.12 + rnd * 0.18))) * step(0.96, rnd) * smoothstep(1.2, 3.0, vLocal.z);
+                albedo = mix(albedo, vec3(0.7, 0.68, 0.65), ring * 0.45);
+                // pale lining around the mouth and on the jaw
+                if (vTag > 0.5 && vTag < 1.5) albedo = mix(vec3(0.4, 0.38, 0.37), vec3(0.78, 0.76, 0.72), smoothstep(-1.1, -1.22, vLocal.y));
+              }
               vec3 c = shadeWater(albedo, n, vW);
-              vec3 Ls = normalize(vec3(0.25, 1.0, 0.35));
-              float spec = pow(max(dot(reflect(-Ls, n), V), 0.0), 24.0) * sunAt(vW.y) * gloss;
-              c += vec3(0.65, 0.88, 1.0) * spec * 0.8;
-              c += lampLight(vW, n) * pow(max(dot(reflect(-uLampDir, n), V), 0.0), 20.0) * 1.5 * gloss;
-              c += vec3(0.8, 0.95, 1.0) * eye * pow(max(dot(n, V), 0.0), 30.0) * (sunAt(vW.y) + uLamp) * 0.8;
-              ${kind === 'goblin' ? 'c += vec3(1.0, 0.62, 0.66) * pow(1.0 - abs(dot(n, V)), 2.2) * (0.08 + uLamp * 0.3);' : 'c += vec3(0.5, 0.75, 0.95) * pow(1.0 - abs(dot(n, V)), 3.0) * 0.12 * sunAt(vW.y);'}
+              c += lampLight(vW, n) * pow(max(dot(reflect(-uLampDir, n), V), 0.0), 22.0) * 1.1;
+              c += vec3(0.35, 0.5, 0.65) * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.12;
               gl_FragColor = vec4(fogWater(c, vW), 1.0);
             }`,
     });
-    const mesh = new THREE.Mesh(sharkGeometry(kind), mat);
+    const mesh = new THREE.Mesh(spermGeometry(), mat);
     mesh.frustumCulled = false;
     return mesh;
 }
 
-// A shark swimming a wide, slowly drifting loop on the open side of the screen.
-class SharkPatrol {
-    constructor(U, { kind, species, count, band, scale, radius, speed, spread = 0, reach = 25 }) {
-        this.species = species;
-        this.reach = reach;
-        this.band = band;
-        this.object = new THREE.Group();
-        this.items = [];
-        for (let i = 0; i < count; i++) {
-            const m = makeShark(U, kind);
-            m.scale.setScalar(scale * rand(0.9, 1.1));
-            m.userData = { off: (i / count) * Math.PI * 2 + rand(-0.3, 0.3), r: radius * rand(0.8, 1.2), dy: rand(-spread, spread), dir: 1 };
-            this.object.add(m);
-            this.items.push(m);
-        }
-        this.speed = speed;
-        this.radius = 3.5 * scale;
-        this.focus = new THREE.Vector3();
-        this.next = new THREE.Vector3();
-    }
-    path(t, u, side, cy, out) {
-        const a = t * this.speed + u.off;
-        const cx = side * 7;
-        return out.set(cx + Math.sin(a) * u.r, cy + u.dy + Math.sin(a * 2.0) * 1.2, -12 + Math.cos(a) * u.r * 0.55);
-    }
-    update(t, dt, ctx) {
-        const [top, bottom] = this.band;
-        const near = ctx.camY < top + this.reach && ctx.camY > bottom - 25;
-        this.object.visible = near;
-        if (!near) return;
-        const cy = clamp(ctx.camY - 0.5, bottom, top);
-        const side = ctx.side ?? 1;
-        let best = Infinity;
-        this.items.forEach((m) => {
-            this.path(t, m.userData, side, cy, m.position);
-            this.path(t + 0.15, m.userData, side, cy, this.next);
-            m.lookAt(this.next);
-            m.rotateZ(-0.35 * Math.sign(this.speed));
-            const d = m.position.distanceTo(ctx.camera.position);
-            if (d < best) { best = d; this.focus.copy(m.position); }
-        });
-        this.position = this.items[0].position;
-    }
-}
-
-class GoblinShark {
+class SpermWhale {
     constructor(U) {
-        this.species = 'goblin';
-        this.object = makeShark(U, 'goblin');
-        this.object.scale.setScalar(1.15);
+        this.species = 'sperm';
+        this.object = makeSpermWhale(U);
+        this.object.scale.set(1.5, 1.8, 1.5);   // a deep, tall head and body
+        this.band = [y(1550), y(2150)];
         this.focus = new THREE.Vector3();
-        this.radius = 4;
-        this.next = new THREE.Vector3();
+        this.radius = 8;
+        this.x = 0;
+        this.dir = 1;
+        this.jawT = 5;
     }
     update(t, dt, ctx) {
-        const near = ctx.camY < y(1350) && ctx.camY > y(2250);
+        const near = nearBand(ctx.camY, this.band);
+        const side = ctx.side ?? 1;
+        // each time you arrive at its depth it cruises past, through your floodlight
+        if (near && !this.active) { this.dir = side > 0 ? -1 : 1; this.x = this.dir > 0 ? -34 : 34; }
+        this.active = near;
         this.object.visible = near;
         if (!near) return;
-        const side = ctx.side ?? 1;
-        const cy = clamp(ctx.camY, y(2000), y(1600));
-        const pos = (tt) => this.next.set(side * 6.5 + Math.sin(tt * 0.18) * 6, cy + Math.sin(tt * 0.3) * 1.2, -7 + Math.cos(tt * 0.18) * 4);
-        this.object.position.copy(pos(t));
-        this.object.lookAt(pos(t + 0.3));
+        this.x += this.dir * dt * 2.2;
+        if (Math.abs(this.x) > 40) this.dir *= -1;
+        const u = this.object.material.uniforms;
+        u.uBeat.value += dt * Math.PI * 2 * 0.3;
+        this.jawT -= dt;
+        u.uJaw.value = this.jawT < 0 ? Math.sin(Math.min(1, -this.jawT / 2.5) * Math.PI) : 0;
+        if (this.jawT < -2.5) this.jawT = rand(7, 12);
+        // a little below eye level and rolled slightly towards you, so the flukes and flippers
+        // (which lie flat, like a real whale's) are seen from above instead of edge-on
+        const cy = clamp(ctx.camY - 4.5, this.band[1], this.band[0]);
+        this.object.position.set(this.x, cy + Math.sin(t * 0.2) * 0.6, -11 + Math.sin(t * 0.13) * 1.5);
+        this.object.rotation.set(Math.sin(t * 0.22) * 0.05, this.dir > 0 ? Math.PI / 2 : -Math.PI / 2, this.dir * 0.26 + Math.sin(t * 0.17) * 0.04);
         this.focus.copy(this.object.position);
     }
 }
@@ -2201,24 +2744,43 @@ class GoblinShark {
 /* =========================================================
    Build everything
    ========================================================= */
+// Bodies used to keep animals from overlapping: [object whose position may be nudged, radius, mass].
+// Fish schools, the leviathan and fixed scenery are left out.
+export function collisionBodies(c) {
+    switch (c.species) {
+        case 'greatwhite': case 'hammerhead': return c.items.map((m) => [m, 3.0 * m.scale.x, 3]);
+        case 'jelly': case 'atolla': return c.items.map((j) => [j, 2.4 * j.children[0].scale.x, 1]);
+        case 'manta': return c.items.map((m) => [m, 4.2, 4]);
+        case 'comb': return c.object.children.map((m) => [m, 2.0 * m.scale.x, 1]);
+        case 'whale': return [[c.object, 8.5, 50]];
+        case 'sperm': return [[c.object, 10.5, 50]];
+        case 'squid': return [[c.object, 4.5, 10]];
+        case 'angler': return [[c.object, 2.6, 4]];
+        case 'dumbo': return [[c.object, 1.8, 2]];
+        default: return [];
+    }
+}
+
 export function buildCreatures(U, { narrow, vents }) {
     const q = narrow ? 0.55 : 1;
-    const greatWhite = new SharkPatrol(U, { kind: 'white', species: 'greatwhite', count: 1, band: [y(40), y(260)], scale: 1.05, radius: 12, speed: 0.11 });
+    const greatWhite = new SharkGroup(U, { kind: 'white', species: 'greatwhite', count: 1, band: [y(40), y(260)], scale: 1.46 });
     const sardines = new School({ U, kind: 'sardine', count: Math.round(380 * q), band: [y(20), y(190)], size: 0.42, speed: 1, spread: [7, 2.6, 5], species: 'sardine' });
-    sardines.predator = greatWhite;
+    sardines.predator = { get object() { return greatWhite.object.visible ? greatWhite.items[0] : { visible: false }; } };
+    greatWhite.prey = sardines;
     const list = [
         sardines,
         greatWhite,
-        new SharkPatrol(U, { kind: 'hammer', species: 'hammerhead', count: narrow ? 3 : 5, band: [y(260), y(560)], scale: 0.85, radius: 13, speed: 0.09, spread: 2.5, reach: 6 }),
-        new JellyBloom(U, Math.round(16 * q)),
+        new SharkGroup(U, { kind: 'hammer', species: 'hammerhead', count: narrow ? 2 : 3, band: [y(270), y(560)], scale: 1.0,
+            zone: { x: [-30, 30], z: [-46, -12], spawnX: [16, 34], spawnZ: [-56, -34], lanes: true } }),
+        new JellyBloom(U, narrow ? 5 : 9),
         new Mantas(U),
         new Whale(U),
         new School({ U, kind: 'lantern', count: Math.round(150 * q), band: [y(1050), y(3950)], size: 0.3, speed: 0.8, spread: [6, 3, 5], species: 'lantern' }),
-        new GoblinShark(U),
+        new SpermWhale(U),
         new Siphonophores(U),
         new Angler(U),
         new CombJellies(U),
-        new Atollas(U, narrow ? 3 : 5),
+        new Atollas(U, narrow ? 2 : 3),
         new Squid(U),
         new School({ U, kind: 'snail', count: Math.round(22 * q), band: [y(7000), y(8200)], size: 0.75, speed: 0.35, spread: [6, 2.5, 4], species: 'snail' }),
         new Dumbo(U),
