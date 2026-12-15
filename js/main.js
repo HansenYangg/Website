@@ -716,11 +716,25 @@ function initWorld() {
     const minTime = new Promise((r) => setTimeout(r, Math.max(0, 1300 - performance.now())));
     let shadersReady = false;
     let contextLost = false;
+    // If the GPU drops the context: reload once and come back to the same spot. If it happens again
+    // within two minutes this device can't keep up, so show the site without the 3D world instead
+    // of reloading over and over.
     renderer.domElement.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
+        if (contextLost) return;
         contextLost = true;
-        try { sessionStorage.setItem('dive-scroll', String(window.scrollY)); } catch { /* fine */ }
-        setTimeout(() => location.reload(), 1500);
+        let last = 0;
+        try { last = +(sessionStorage.getItem('dive-gpu-reset') || 0); } catch { /* fine */ }
+        if (Date.now() - last > 120000) {
+            try {
+                sessionStorage.setItem('dive-gpu-reset', String(Date.now()));
+                sessionStorage.setItem('dive-scroll', String(window.scrollY));
+            } catch { /* fine */ }
+            setTimeout(() => location.reload(), 1200);
+        } else {
+            document.body.classList.add('no-webgl');
+            if (document.getElementById('loader')) { clearInterval(counter); finishLoading(false); }
+        }
     });
     if (!new URLSearchParams(location.search).has('debug')) renderer.debug.checkShaderErrors = false;
     const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
