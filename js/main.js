@@ -8,7 +8,7 @@ import {
     M_PER_UNIT, FLOOR_Y, waterColor, makeBackdrop, makeSurface, makeLightShafts,
     makeMarineSnow, makePlankton, makeBubbles, makeHeroText, makeSeaFloor,
 } from './environment.js';
-import { SPECIES, buildCreatures, collisionBodies } from './creatures.js';
+import { SPECIES, buildCreatures, collisionBodies, loadModels } from './creatures.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -551,7 +551,6 @@ function initWorld() {
         c.hideU = { value: 0 };
         c.object.traverse((o) => { if (o.material && o.material.uniforms) o.material.uniforms.uHide = c.hideU; });
     });
-    const whale = creatures.find((c) => c.species === 'whale');
     const sperm = creatures.find((c) => c.species === 'sperm');
 
     let heroText = null;
@@ -714,6 +713,14 @@ function initWorld() {
         renderer.setRenderTarget(null);
         o.visible = was;
     }
+    function compileObject(o) {
+        const was = o.visible;
+        o.visible = true;
+        renderer.setRenderTarget(composer.readBuffer);
+        try { (renderer.compileAsync ? renderer.compileAsync(o, camera, scene) : Promise.resolve(renderer.compile(o, camera, scene))).catch(() => {}); } catch { /* compiles on first use instead */ }
+        renderer.setRenderTarget(null);
+        o.visible = was;
+    }
     async function warmUp() {
         const hidden = [];
         scene.traverse((o) => { if (!o.visible && !insideLate(o)) { hidden.push(o); o.visible = true; } });
@@ -762,7 +769,9 @@ function initWorld() {
         velocity = 0;
     }
 
-    Promise.all([heroTextReady, minTime]).then(async () => {
+    // the great white's model streams in during the loader; don't wait on it for more than a few seconds
+    const modelReady = Promise.race([loadModels('early'), new Promise((r) => setTimeout(r, 6000))]);
+    Promise.all([heroTextReady, minTime, modelReady]).then(async () => {
         progress = 0.5;
         try { await warmUp(); } catch (err) { console.warn('warm-up skipped', err); }
         try { await primeDom(); } catch (err) { console.warn('dom prime skipped', err); }
@@ -771,6 +780,8 @@ function initWorld() {
             clearInterval(counter);
             finishLoading(true, () => {
                 setTimeout(compileLate, 1200);
+                // the deep-sea models stream in after the page opens, and compile before you get down to them
+                setTimeout(() => loadModels('late').then((done) => done.forEach((c) => c && compileObject(c.object))), 2500);
                 diveStart = performance.now();
                 if (!REDUCED) {
                     const f = new THREE.Vector3(), r = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -1049,7 +1060,7 @@ function initWorld() {
                 if (label !== worldLabel) { worldLabel = label; refreshLabel(); }
             }
         }
-        sound.update(depth, t, whale && whale.object.visible && whale.focus.distanceTo(camera.position) < 70,
+        sound.update(depth, t, false,
             sperm && sperm.object.visible && sperm.focus.distanceTo(camera.position) < 45);
         if ((++radarFrame & 1) === 0) drawRadar(t);
 

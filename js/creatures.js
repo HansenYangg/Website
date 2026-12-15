@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { NOISE, WATER } from './glsl.js';
 import { floorHeight } from './environment.js';
 
@@ -18,8 +19,6 @@ export const SPECIES = [
     { id: 'hammerhead', name: 'Hammerhead school', rarity: 'uncommon', range: '250 – 520 m' , fact: "That wide head works like a metal detector, sweeping the seafloor for electrical signals." },
     { id: 'jelly', name: 'Moon jellyfish', rarity: 'common', range: '200 – 1,000 m' , fact: "No brain, no heart, no bones, and around for over 500 million years." },
     { id: 'manta', name: 'Manta ray', rarity: 'uncommon', range: '300 – 750 m' , fact: "Has the largest brain-to-body ratio of any fish and can recognise itself in a mirror." },
-    { id: 'whale', name: 'Humpback whale', rarity: 'rare', range: '500 – 800 m' , fact: "Males sing songs up to 20 minutes long that change every season." },
-    { id: 'lantern', name: 'Lanternfish', rarity: 'common', range: '1,000 – 4,000 m' , fact: "Probably the most numerous vertebrate on Earth; they rise to the surface every night to feed." },
     { id: 'sperm', name: 'Sperm whale', rarity: 'epic', range: '~1,800 m', fact: "Holds its breath for 90 minutes to hunt giant squid at 2,000 m by sonar. Its clicks are the loudest sound made by any animal." },
     { id: 'siphon', name: 'Siphonophore', rarity: 'uncommon', range: '1,500 – 2,500 m' , fact: "Not one animal but a colony of clones; some are longer than a blue whale." },
     { id: 'angler', name: 'Anglerfish', rarity: 'rare', range: '~3,200 m' , fact: "The glowing lure is full of bioluminescent bacteria the fish farms for life." },
@@ -471,98 +470,6 @@ class Mantas {
             const d = Math.abs(yy - ctx.camY);
             if (d < best) { best = d; this.focus.copy(m.position); }
         });
-    }
-}
-
-/* =========================================================
-   Humpback whale
-   ========================================================= */
-function makeWhale(U) {
-    const L = 9, R = 1.9;
-    let body = lathe([[0, -1], [0.07, -0.93], [0.12, -0.8], [0.22, -0.55], [0.34, -0.2], [0.38, 0.1], [0.36, 0.4], [0.3, 0.68], [0.2, 0.88], [0.06, 0.99], [0, 1]], 28);
-    body.scale(R / 0.38, (R / 0.38) * 0.84, L);
-    body = body.toNonIndexed();
-    // pectoral flippers (long, the humpback signature)
-    const flipper = (side) => {
-        const g = new THREE.BoxGeometry(5.2, 0.14, 0.9, 12, 1, 2);
-        const p = g.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-            const x = p.getX(i) + 2.6;
-            const taper = 1 - (x / 5.2) * 0.65;
-            p.setZ(i, p.getZ(i) * taper - x * 0.32);
-            p.setY(i, p.getY(i) - x * 0.35);
-            p.setX(i, x * side);
-        }
-        g.translate(side * 1.2, -0.7, 3.4);
-        g.computeVertexNormals();
-        return g.toNonIndexed();
-    };
-    const fluke = shapeGeometry([[0, 0], [1.2, -0.3], [2.6, -0.6], [3.4, -1.6], [2.6, -1.4], [1.4, -1.1], [0, -0.8], [-1.4, -1.1], [-2.6, -1.4], [-3.4, -1.6], [-2.6, -0.6], [-1.2, -0.3], [0, 0]]);
-    fluke.rotateX(-Math.PI / 2);
-    fluke.translate(0, 0, -L + 0.4);
-    fluke.computeVertexNormals();
-    const dorsal = finGeometry([0, R * 0.62, -3.2, 0, R * 0.95, -4.2, 0, R * 0.55, -4.8]);
-    [body, fluke, dorsal].forEach((g) => { if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count * 2).fill(0), 2)); });
-    const geo = mergeGeometries([body, flipper(1), flipper(-1), fluke, dorsal]);
-    const mat = new THREE.ShaderMaterial({
-        side: THREE.DoubleSide,
-        uniforms: { ...U },
-        vertexShader: /* glsl */`
-            uniform float uTime;
-            varying vec3 vW; varying vec3 vN; varying vec3 vLocal;
-            void main(){
-              vec3 p = position;
-              float k = smoothstep(1.0, -9.0, p.z);
-              p.y += sin(uTime * 0.85 - p.z * 0.16) * 0.9 * k * k;
-              float fl = smoothstep(1.0, 4.5, abs(p.x)) * step(0.5, p.z);
-              p.y += sin(uTime * 0.6) * fl * 0.5;
-              vLocal = position;
-              vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz;
-              vN = normalize(mat3(modelMatrix) * normal);
-              gl_Position = projectionMatrix * viewMatrix * w;
-            }`,
-        fragmentShader: /* glsl */`
-            ${WATER}
-            varying vec3 vW; varying vec3 vN; varying vec3 vLocal;
-            void main(){
-              vec3 n = normalize(vN);
-              if (!gl_FrontFacing) n = -n;
-              float belly = smoothstep(0.1, -0.6, vLocal.y);
-              vec3 albedo = mix(vec3(0.11, 0.14, 0.17), vec3(0.55, 0.6, 0.62), belly);
-              float grooves = smoothstep(0.6, 0.9, sin(vLocal.x * 26.0)) * belly * step(2.0, vLocal.z);
-              albedo *= 1.0 - grooves * 0.3;
-              albedo = mix(albedo, vec3(0.7, 0.73, 0.74), smoothstep(3.6, 5.0, abs(vLocal.x)) * 0.6);
-              vec3 c = shadeWater(albedo, n, vW);
-              gl_FragColor = vec4(fogWater(c, vW), 1.0);
-            }`,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.frustumCulled = false;
-    return mesh;
-}
-
-class Whale {
-    constructor(U) {
-        this.species = 'whale';
-        this.object = makeWhale(U);
-        this.focus = new THREE.Vector3();
-        this.radius = 7;
-        this.dir = 1;
-        this.x = -60;
-    }
-    update(t, dt, ctx) {
-        this.band = [y(600), y(680)];
-        const near = nearBand(ctx.camY, this.band);
-        if (near && !this.object.visible) { this.dir = (ctx.side ?? 1) > 0 ? -1 : 1; this.x = this.dir > 0 ? -46 : 46; }
-        this.object.visible = near;
-        if (!near) return;
-        this.x += dt * 4.6 * this.dir;
-        if (this.x > 80) this.dir = -1;
-        if (this.x < -80) this.dir = 1;
-        const yy = y(640) + Math.sin(t * 0.12) * 2;
-        this.object.position.set(this.x, yy, -30 + Math.sin(t * 0.08) * 3);
-        this.object.rotation.set(Math.sin(t * 0.3) * 0.05, this.dir > 0 ? Math.PI / 2 : -Math.PI / 2, Math.sin(t * 0.2) * 0.06);
-        this.focus.copy(this.object.position);
     }
 }
 
@@ -2340,9 +2247,318 @@ function makeShark(U, kind) {
     return mesh;
 }
 
+/* ----- the great white: a sculpted, textured model (CC0, mint.gg) driven by the same swim ----- */
+const SHARK_MODEL_LEN = 5.7;   // snout-to-tail-tip length in shark units (the body runs z = -2.6 .. 2.6)
+
+function sharkModelMaterial(uniforms, tex) {
+    uniforms.tDiff = { value: tex.map };
+    uniforms.tNorm = { value: tex.normalMap };
+    uniforms.tOrm = { value: tex.ormMap };
+    return new THREE.ShaderMaterial({
+        uniforms,
+        vertexShader: /* glsl */`
+            uniform float uBeat, uAmp, uBend;
+            varying vec3 vW; varying vec3 vN; varying vec3 vT; varying vec2 vUv; varying vec3 vLocal;
+            void main(){
+              vec3 p = position;
+              float u = (2.6 - position.z) / 5.2;                      // 0 snout .. 1 tail root, >1 caudal fin
+              float uc = clamp(u, 0.0, 1.15);
+              // carangiform swimming: the head barely moves, the wave builds over the rear third
+              float env = 0.02 + 0.98 * pow(uc, 2.5);
+              float wave = uBeat - uc * 4.6;
+              float lat = sin(wave) * uAmp * env;
+              lat -= sin(uBeat) * uAmp * 0.08 * smoothstep(0.45, 0.0, uc);   // head counter-yaw
+              // the tail fin lags the peduncle and the tall upper lobe sweeps furthest
+              float finFlex = smoothstep(0.88, 1.08, uc);
+              lat += sin(wave - 1.0) * uAmp * 0.55 * finFlex * (1.0 + clamp(position.y, 0.0, 1.5) * 0.7);
+              // turning: the whole body curves into the turn
+              lat += uBend * (uc - 0.3) * (uc - 0.3) * 1.7;
+              p.x += lat;
+              // a slight rotation of each cross-section follows the wave, so the flanks catch light as it swims
+              float slope = (cos(wave) * uAmp * env * 4.6 + uBend * 2.0 * (uc - 0.3) * 1.7) / 5.2;
+              vec3 nn = normalize(vec3(normal.x - slope * normal.z * 0.0, normal.y, normal.z - normal.x * slope));
+              vUv = uv; vLocal = position;
+              vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz;
+              vN = normalize(mat3(modelMatrix) * nn);
+              vT = normalize(mat3(modelMatrix) * vec3(-slope, 0.0, 1.0));
+              gl_Position = projectionMatrix * viewMatrix * w;
+            }`,
+        fragmentShader: /* glsl */`
+            ${WATER}
+            uniform sampler2D tDiff, tNorm, tOrm;
+            varying vec3 vW; varying vec3 vN; varying vec3 vT; varying vec2 vUv; varying vec3 vLocal;
+            // normal mapping without stored tangents: build the frame from screen-space derivatives
+            vec3 perturb(vec3 p, vec3 n, vec2 uv, vec3 mapN){
+              vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 duv1 = dFdx(uv), duv2 = dFdy(uv);
+              vec3 dp2perp = cross(dp2, n), dp1perp = cross(n, dp1);
+              vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+              vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+              float det = max(dot(T, T), dot(B, B));
+              float sc = det == 0.0 ? 0.0 : inversesqrt(det);
+              return normalize(T * sc * mapN.x + B * sc * mapN.y + n * mapN.z);
+            }
+            void main(){
+              vec3 n = normalize(vN);
+              if (!gl_FrontFacing) n = -n;
+              vec3 V = normalize(cameraPosition - vW);
+              vec3 albedo = texture2D(tDiff, vUv).rgb;
+              vec3 orm = texture2D(tOrm, vUv).rgb;                       // r: occlusion, g: roughness
+              vec3 mapN = texture2D(tNorm, vUv).xyz * 2.0 - 1.0;
+              n = perturb(vW, n, vUv, mapN);
+              float ao = mix(1.0, orm.r, 0.85), rough = clamp(orm.g, 0.15, 1.0);
+              float sun = sunAt(vW.y);
+              vec3 c = shadeWater(albedo, n, vW) * ao;
+              // soft sky light from above, dim bounce from below
+              c += albedo * mix(vec3(0.01, 0.02, 0.03), vec3(0.08, 0.13, 0.17), n.y * 0.5 + 0.5) * sun * ao;
+              // wet-skin highlights, softened by the roughness map
+              vec3 Ls = normalize(vec3(0.25, 1.0, 0.35));
+              vec3 H = normalize(Ls + V);
+              float shin = mix(90.0, 12.0, rough);
+              c += vec3(0.75, 0.9, 1.0) * pow(max(dot(n, H), 0.0), shin) * (1.0 - rough) * sun * 0.6 * ao;
+              // dermal denticles: a faint streaky sheen along the body
+              float th = dot(normalize(vT), H);
+              c += vec3(0.7, 0.88, 1.0) * pow(sqrt(max(0.0, 1.0 - th * th)), 70.0) * max(dot(n, Ls), 0.0) * sun * 0.3;
+              vec3 Hl = normalize(-uLampDir + V);
+              c += lampLight(vW, n) * pow(max(dot(n, Hl), 0.0), shin) * (1.0 - rough) * 1.4;
+              c += vec3(0.5, 0.75, 0.95) * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.1 * sun;
+              gl_FragColor = vec4(fogWater(c, vW), 1.0);
+            }`,
+    });
+}
+
+// GLB fetch, shared by every model swap: the first (only) mesh, its geometry baked to the scene
+// node's transform, and its colour / normal / roughness textures.
+const gltfCache = new Map();
+function fetchModel(url) {
+    if (!gltfCache.has(url)) {
+        gltfCache.set(url, new Promise((resolve, reject) => new GLTFLoader().load(url, resolve, undefined, reject)).then((gltf) => {
+            let src = null;
+            gltf.scene.updateMatrixWorld(true);
+            gltf.scene.traverse((o) => { if (o.isMesh && !src) src = o; });
+            if (!src) throw new Error('no mesh in ' + url);
+            const g = src.geometry.clone();
+            g.applyMatrix4(src.matrixWorld);
+            g.computeBoundingBox();
+            const m = src.material;
+            const tex = { map: m.map, normalMap: m.normalMap, ormMap: m.roughnessMap || m.metalnessMap || m.aoMap || m.map };
+            [tex.map, tex.normalMap, tex.ormMap].forEach((t) => { if (t) t.anisotropy = 4; });
+            return { g, tex };
+        }));
+    }
+    return gltfCache.get(url);
+}
+
+function loadSharkModel(group, url) {
+    return fetchModel(url).then(({ g: raw, tex }) => {
+        const g = raw.clone();
+        const bb = g.boundingBox;
+        // snout at +z, tail at -z (as authored); centre it and scale it to the shark's length
+        const k = SHARK_MODEL_LEN / (bb.max.z - bb.min.z);
+        g.translate(-(bb.max.x + bb.min.x) / 2, -(bb.max.y + bb.min.y) / 2, -(bb.max.z + bb.min.z) / 2);
+        g.scale(k, k, k);
+        g.translate(0, 0, (SHARK_MODEL_LEN - 5.2) * -0.5);
+        g.computeBoundingSphere();
+        group.items.forEach((mesh) => {
+            const old = mesh.geometry;
+            mesh.geometry = g;
+            mesh.material = sharkModelMaterial(mesh.material.uniforms, tex);   // same uniforms: the swim keeps driving it
+            old.dispose();
+        });
+    });
+}
+
+/* ----- other animals: sculpted CC0 models (mint.gg), each with its own motion ----- */
+// Motions run in the model's own frame. n is the position normalised to the model's half-extents
+// (-1..1 on each axis, +z the head unless noted); uL is the longest half-extent, for amplitudes.
+const MODEL_MOTION = {
+    // manta: wing beats that ripple out to the tips, a slight undulation through the body
+    manta: `
+        float q = (1.0 - n.z) * 0.5;
+        float ax = abs(n.x);
+        float flap = sin(uTime * 1.25 + uPhase - ax * 1.5 - q * 0.6);
+        p.y += flap * pow(ax, 1.5) * 0.4 * uL;
+        p.y += sin(uTime * 1.25 + uPhase - q * 3.0) * 0.025 * uL;
+        p.x += sin(uTime * 1.6 + uPhase - q * 5.0) * 0.04 * uL * smoothstep(0.55, 1.0, q) * step(ax, 0.12);`,
+    // anglerfish: a lazy tail, a jaw that gapes and closes, fluttering fins, a bobbing lure
+    angler: `
+        float k = smoothstep(0.0, -1.0, n.z);
+        p.x += sin(uTime * 1.7 - n.z * 2.5) * 0.07 * uL * k;
+        float lr = smoothstep(0.55, 0.9, n.z) * smoothstep(0.15, 0.5, n.y);
+        p.y += sin(uTime * 1.3) * 0.03 * uL * lr;
+        p.x += sin(uTime * 0.9) * 0.035 * uL * lr;
+        float jw = smoothstep(0.15, 0.85, n.z) * smoothstep(-0.05, -0.45, n.y);
+        p.y -= (0.5 + 0.5 * sin(uTime * 0.55)) * 0.06 * uL * jw;
+        float pf = smoothstep(0.55, 0.95, abs(n.x));
+        p.z += sin(uTime * 4.0 + n.y * 3.0) * 0.035 * uL * pf;`,
+    // dumbo octopus: flapping ear fins, a breathing, rippling skirt of arms
+    dumbo: `
+        float e = smoothstep(0.45, 0.85, abs(n.x)) * smoothstep(0.05, 0.45, n.y);
+        p.y += sin(uTime * 3.2) * 0.13 * uL * e;
+        p.z += cos(uTime * 3.2) * 0.035 * uL * e;
+        float k = smoothstep(-0.3, -1.0, n.y);
+        float ang = atan(n.z, n.x);
+        p.y += sin(uTime * 2.2 + ang * 3.0) * 0.045 * uL * k;
+        p.xz += (p.xz - uCen.xz) * 0.06 * sin(uTime * 2.2) * k;`,
+};
+
+function creatureModelMaterial(uniforms, tex, motion, extra = {}) {
+    uniforms.tDiff = { value: tex.map };
+    uniforms.tNorm = { value: tex.normalMap };
+    uniforms.tOrm = { value: tex.ormMap };
+    if (!uniforms.uPhase) uniforms.uPhase = { value: Math.random() * 6 };
+    if (!uniforms.uBeat) uniforms.uBeat = { value: 0 };
+    if (!uniforms.uAmp) uniforms.uAmp = { value: 0 };
+    uniforms.uCen = { value: extra.cen };
+    uniforms.uExt = { value: extra.ext };
+    uniforms.uL = { value: Math.max(extra.ext.x, extra.ext.y, extra.ext.z) };
+    uniforms.uLurePos = { value: extra.lure || new THREE.Vector3() };
+    uniforms.uLureK = { value: extra.lure ? 1 : 0 };
+    uniforms.uGlowPos = { value: extra.glowPos || new THREE.Vector3(0, 0, 1e5) };
+    uniforms.uGlowR = { value: extra.glowR || 0.001 };
+    uniforms.uBright = { value: extra.bright || 1 };
+    return new THREE.ShaderMaterial({
+        uniforms,
+        side: THREE.DoubleSide,
+        vertexShader: /* glsl */`
+            uniform float uTime, uPhase, uBeat, uAmp, uL, uGlowR;
+            uniform vec3 uCen, uExt, uGlowPos;
+            varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vGlow;
+            void main(){
+              vec3 p = position;
+              vec3 n = (position - uCen) / uExt;
+              ${motion}
+              vUv = uv;
+              vGlow = smoothstep(uGlowR, 0.0, distance(position, uGlowPos));
+              vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz;
+              vN = normalize(mat3(modelMatrix) * normal);
+              gl_Position = projectionMatrix * viewMatrix * w;
+            }`,
+        fragmentShader: /* glsl */`
+            ${WATER}
+            uniform sampler2D tDiff, tNorm, tOrm;
+            uniform vec3 uLurePos; uniform float uLureK, uBright;
+            varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vGlow;
+            vec3 perturb(vec3 p, vec3 n, vec2 uv, vec3 mapN){
+              vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 duv1 = dFdx(uv), duv2 = dFdy(uv);
+              vec3 dp2perp = cross(dp2, n), dp1perp = cross(n, dp1);
+              vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+              vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+              float det = max(dot(T, T), dot(B, B));
+              float sc = det == 0.0 ? 0.0 : inversesqrt(det);
+              return normalize(T * sc * mapN.x + B * sc * mapN.y + n * mapN.z);
+            }
+            void main(){
+              vec3 n = normalize(vN);
+              if (!gl_FrontFacing) n = -n;
+              vec3 V = normalize(cameraPosition - vW);
+              vec3 albedo = texture2D(tDiff, vUv).rgb * uBright;
+              vec3 orm = texture2D(tOrm, vUv).rgb;
+              n = perturb(vW, n, vUv, texture2D(tNorm, vUv).xyz * 2.0 - 1.0);
+              float ao = mix(1.0, orm.r, 0.85), rough = clamp(orm.g, 0.15, 1.0);
+              float sun = sunAt(vW.y);
+              vec3 c = shadeWater(albedo, n, vW) * ao;
+              c += albedo * mix(vec3(0.01, 0.02, 0.03), vec3(0.08, 0.13, 0.17), n.y * 0.5 + 0.5) * sun * ao;
+              vec3 Ls = normalize(vec3(0.25, 1.0, 0.35));
+              float shin = mix(90.0, 12.0, rough);
+              c += vec3(0.75, 0.9, 1.0) * pow(max(dot(n, normalize(Ls + V)), 0.0), shin) * (1.0 - rough) * sun * 0.5 * ao;
+              c += lampLight(vW, n) * pow(max(dot(n, normalize(-uLampDir + V)), 0.0), shin) * (1.0 - rough) * 1.3;
+              // a glowing lure lights the animal that dangles it
+              if (uLureK > 0.0) {
+                vec3 Ld = uLurePos - vW; float d = length(Ld); Ld /= max(d, 1e-3);
+                float fall = 4.5 / (1.0 + d * d * 0.45);
+                c += albedo * vec3(0.45, 1.0, 0.85) * (max(dot(n, Ld), 0.0) * 0.85 + 0.15) * fall * 2.2 * uLureK;
+                c += vec3(0.5, 1.0, 0.9) * pow(max(dot(reflect(-Ld, n), V), 0.0), 24.0) * fall * 0.4 * uLureK;
+              }
+              c += vec3(0.4, 1.0, 0.85) * vGlow * 1.6;
+              c += vec3(0.5, 0.75, 0.95) * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.1 * sun;
+              gl_FragColor = vec4(fogWater(c, vW), 1.0);
+            }`,
+    });
+}
+
+// The procedural stand-in's size in its own frame, so the model can take its place exactly.
+function localBox(obj) {
+    const pos = obj.position.clone(), rot = obj.rotation.clone(), sc = obj.scale.clone(), vis = obj.visible;
+    const parent = obj.parent;
+    if (parent) parent.remove(obj);
+    obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0); obj.scale.set(1, 1, 1); obj.visible = true;
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    obj.traverse((o) => { if (o.isMesh && o.geometry) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
+    obj.position.copy(pos); obj.rotation.copy(rot); obj.scale.copy(sc); obj.visible = vis;
+    if (parent) parent.add(obj);
+    obj.updateMatrixWorld(true);
+    return box;
+}
+
+// Fit a model's geometry to a target box: uniform scale so its extent along `axis` matches,
+// centred on the target. Returns the geometry plus its centre and half-extents.
+function fitGeometry(raw, target, axis, mult = 1, yShift = 0) {
+    const g = raw.clone();
+    const bb = g.boundingBox;
+    const k = ((target.max[axis] - target.min[axis]) / (bb.max[axis] - bb.min[axis])) * mult;
+    const tc = target.getCenter(new THREE.Vector3());
+    g.translate(-(bb.max.x + bb.min.x) / 2, -(bb.max.y + bb.min.y) / 2, -(bb.max.z + bb.min.z) / 2);
+    g.scale(k, k, k);
+    g.translate(tc.x, tc.y + yShift, tc.z);
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    const cen = g.boundingBox.getCenter(new THREE.Vector3());
+    const ext = g.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+    return { g, cen, ext, k };
+}
+
+function hideRef(obj) {
+    let ref = null;
+    obj.traverse((o) => { if (!ref && o.material && o.material.uniforms && o.material.uniforms.uHide) ref = o.material.uniforms.uHide; });
+    return ref;
+}
+
+// Swap a single-mesh creature's geometry and material (it keeps its uniforms, so its update still drives it).
+function swapMesh(mesh, url, motion, axis, mult = 1, bright = 1) {
+    return fetchModel(url).then(({ g: raw, tex }) => {
+        const { g, cen, ext } = fitGeometry(raw, localBox(mesh), axis, mult);
+        const hide = hideRef(mesh);
+        const uniforms = mesh.material.uniforms;
+        if (hide) uniforms.uHide = hide;
+        const old = mesh.geometry;
+        mesh.geometry = g;
+        mesh.material = creatureModelMaterial(uniforms, tex, motion, { cen, ext, bright });
+        mesh.frustumCulled = false;
+        old.dispose();
+    });
+}
+
+// Put a model inside a creature built from several parts, hiding those parts.
+function addModelTo(group, U, url, motion, axis, mult = 1, opts = {}) {
+    return fetchModel(url).then(({ g: raw, tex }) => {
+        const box = localBox(group);
+        const { g, cen, ext } = fitGeometry(raw, box, axis, mult, opts.yShift || 0);
+        const hide = hideRef(group);
+        const uniforms = { ...U };
+        if (hide) uniforms.uHide = hide;
+        const extra = { cen, ext, bright: opts.bright || 1 };
+        if (opts.lure) Object.assign(extra, opts.lure(g, cen, ext));
+        const mesh = new THREE.Mesh(g, creatureModelMaterial(uniforms, tex, motion, extra));
+        mesh.frustumCulled = false;
+        group.children.forEach((c) => { if (!(opts.keep && opts.keep(c))) c.visible = false; });
+        group.add(mesh);
+        group.userData.model = mesh;
+        if (opts.after) opts.after(mesh, g, cen, ext, extra);
+    });
+}
+
+// Models that replace animals near the surface load behind the loader; deeper ones load afterwards.
+const MODEL_JOBS = [];
+export function loadModels(stage) {
+    return Promise.all(MODEL_JOBS.filter((j) => j.stage === stage).map((j) => j.run().then(() => j.creature).catch((err) => {
+        console.warn('model unavailable, keeping the built-in ' + j.creature.species, err);
+        return null;
+    })));
+}
+
 /* ----- shark behaviour: wander, cruise, burst, bank into turns ----- */
 const SHARK_TRAITS = {
-    white: { cruise: 2.6, burst: 8.5, turn: 0.42, beat: 0.34, amp: 0.17 },
+    white: { cruise: 2.6, burst: 8.5, turn: 0.42, beat: 0.36, amp: 0.23 },
     hammer: { cruise: 2.8, burst: 6.0, turn: 0.55, beat: 0.55, amp: 0.19 },
 };
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -2752,7 +2968,6 @@ export function collisionBodies(c) {
         case 'jelly': case 'atolla': return c.items.map((j) => [j, 2.4 * j.children[0].scale.x, 1]);
         case 'manta': return c.items.map((m) => [m, 4.2, 4]);
         case 'comb': return c.object.children.map((m) => [m, 2.0 * m.scale.x, 1]);
-        case 'whale': return [[c.object, 8.5, 50]];
         case 'sperm': return [[c.object, 10.5, 50]];
         case 'squid': return [[c.object, 4.5, 10]];
         case 'angler': return [[c.object, 2.6, 4]];
@@ -2763,27 +2978,56 @@ export function collisionBodies(c) {
 
 export function buildCreatures(U, { narrow, vents }) {
     const q = narrow ? 0.55 : 1;
-    const greatWhite = new SharkGroup(U, { kind: 'white', species: 'greatwhite', count: 1, band: [y(40), y(260)], scale: 1.46 });
+    const greatWhite = new SharkGroup(U, { kind: 'white', species: 'greatwhite', count: 1, band: [y(40), y(260)], scale: 1.68 });
+    MODEL_JOBS.push({ stage: 'early', creature: greatWhite, run: () => loadSharkModel(greatWhite, 'models/greatwhite.glb') });
     const sardines = new School({ U, kind: 'sardine', count: Math.round(380 * q), band: [y(20), y(190)], size: 0.42, speed: 1, spread: [7, 2.6, 5], species: 'sardine' });
     sardines.predator = { get object() { return greatWhite.object.visible ? greatWhite.items[0] : { visible: false }; } };
     greatWhite.prey = sardines;
+    const hammers = new SharkGroup(U, { kind: 'hammer', species: 'hammerhead', count: narrow ? 2 : 3, band: [y(270), y(560)], scale: 1.0,
+        zone: { x: [-30, 30], z: [-46, -12], spawnX: [16, 34], spawnZ: [-56, -34], lanes: true } });
+    const mantas = new Mantas(U), sperm = new SpermWhale(U);
+    const angler = new Angler(U), squid = new Squid(U), dumbo = new Dumbo(U);
+    MODEL_JOBS.push(
+        { stage: 'early', creature: hammers, run: () => loadSharkModel(hammers, 'models/hammerhead.glb') },
+        { stage: 'early', creature: mantas, run: () => Promise.all(mantas.items.map((m) => swapMesh(m, 'models/manta.glb', MODEL_MOTION.manta, 'x', 0.95))) },
+        { stage: 'late', creature: angler, run: () => addModelTo(angler.object, U, 'models/anglerfish.glb', MODEL_MOTION.angler, 'z', 1.0, {
+            keep: (c) => c === angler.object.userData.rodPivot,
+            // the model has its own lure: find its tip, glow it, and hang the light there
+            lure: (g, cen, ext) => {
+                const pa = g.attributes.position, acc = new THREE.Vector3(); let cnt = 0;
+                for (let i = 0; i < pa.count; i++) {
+                    const z = (pa.getZ(i) - cen.z) / ext.z, yy = (pa.getY(i) - cen.y) / ext.y;
+                    if (z > 0.8 && yy > 0.15) { acc.x += pa.getX(i); acc.y += pa.getY(i); acc.z += pa.getZ(i); cnt++; }
+                }
+                const glowPos = cnt ? acc.multiplyScalar(1 / cnt) : new THREE.Vector3(cen.x, cen.y + ext.y * 0.5, cen.z + ext.z);
+                return { lure: angler.object.userData.lure, glowPos, glowR: ext.z * 0.14 };
+            },
+            after: (mesh, g, cen, ext, extra) => {
+                const u = angler.object.userData;
+                u.rodPivot.children.forEach((c) => { c.visible = false; });   // the model's own rod replaces it
+                u.bulb.visible = true;
+                u.bulb.material.visible = false;
+                u.bulb.children.forEach((c) => { c.visible = c === u.glow; });
+                u.rodPivot.add(u.bulb);
+                u.bulb.position.copy(extra.glowPos).sub(u.rodPivot.position);
+            },
+        }) },
+        { stage: 'late', creature: dumbo, run: () => addModelTo(dumbo.object, U, 'models/dumbo.glb', MODEL_MOTION.dumbo, 'x', 1.0, { bright: 0.45 }) },
+    );
     const list = [
         sardines,
         greatWhite,
-        new SharkGroup(U, { kind: 'hammer', species: 'hammerhead', count: narrow ? 2 : 3, band: [y(270), y(560)], scale: 1.0,
-            zone: { x: [-30, 30], z: [-46, -12], spawnX: [16, 34], spawnZ: [-56, -34], lanes: true } }),
+        hammers,
         new JellyBloom(U, narrow ? 5 : 9),
-        new Mantas(U),
-        new Whale(U),
-        new School({ U, kind: 'lantern', count: Math.round(150 * q), band: [y(1050), y(3950)], size: 0.3, speed: 0.8, spread: [6, 3, 5], species: 'lantern' }),
-        new SpermWhale(U),
+        mantas,
+        sperm,
         new Siphonophores(U),
-        new Angler(U),
+        angler,
         new CombJellies(U),
         new Atollas(U, narrow ? 2 : 3),
-        new Squid(U),
+        squid,
         new School({ U, kind: 'snail', count: Math.round(22 * q), band: [y(7000), y(8200)], size: 0.75, speed: 0.35, spread: [6, 2.5, 4], species: 'snail' }),
-        new Dumbo(U),
+        dumbo,
         new TubeWorms(U, vents, narrow ? 70 : 150),
     ];
     const params = new URLSearchParams(location.search);
