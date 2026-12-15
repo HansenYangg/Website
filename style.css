@@ -380,6 +380,9 @@ main { position: relative; z-index: 10; }
 .project .panel h3 { font-size: clamp(40px, 3.6vw, 56px); }
 .shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; transition: transform 1.2s var(--ease-out); }
 .shot:hover img { transform: scale(1.04); }
+/* a screenshot shown whole, at its own proportions */
+.shot.full { aspect-ratio: 1400 / 1046; }
+.shot.full img { object-fit: contain; }
 .links { display: flex; flex-wrap: wrap; gap: 10px; }
 .btn {
     display: inline-flex; align-items: center; gap: 8px;
@@ -527,3 +530,7 @@ main { position: relative; z-index: 10; }
     .zone-banner .zb-fact { display: none; }
     .depth-stamp { left: 22px; top: 10px; }
 }
+
+.credits { margin-top: 28px; font-size: 11px; letter-spacing: .02em; opacity: .45; }
+.credits a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.credits a:hover { opacity: .9; }

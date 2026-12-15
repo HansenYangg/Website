@@ -28,6 +28,7 @@ export const SPECIES = [
     { id: 'snail', name: 'Hadal snailfish', rarity: 'rare', range: '7,000 – 8,200 m' , fact: "The deepest fish ever filmed, at 8,336 m, where the pressure is 800 times that at the surface." },
     { id: 'dumbo', name: 'Dumbo octopus', rarity: 'epic', range: '~7,500 m' , fact: "Flaps its ear-like fins to hover, and swallows its prey whole." },
     { id: 'tubeworm', name: 'Giant tube worms', rarity: 'epic', range: '~10,900 m' , fact: "No mouth and no gut: bacteria inside them turn volcanic chemicals into food." },
+    { id: 'megalodon', name: 'Megalodon', rarity: 'legendary', range: '~1,000 m · extinct (officially)', fact: "Up to 18 m long with a bite five times stronger than a great white's. It vanished 3.6 million years ago... probably." },
     { id: 'leviathan', name: 'Abyssal leviathan', rarity: 'legendary', range: 'Challenger Deep · only some dives' , fact: "Every ocean has a legend of something vast in the dark. This is the one that's real." },
 ];
 
@@ -2958,6 +2959,133 @@ class SpermWhale {
 }
 
 /* =========================================================
+   Megalodon: a rigged, animated model ("Megalodon" by CharlieCatling, CC BY 4.0, via Sketchfab).
+   Cruises slowly through the dark between the twilight and midnight zones with its own swim
+   cycle. Lit by the same water as everything else, with GPU skinning.
+   ========================================================= */
+function megalodonMaterial(U, hideU, tex, kind) {
+    const uniforms = { ...U, tDiff: { value: tex.map || null }, tNorm: { value: tex.normalMap || null }, tRough: { value: tex.roughnessMap || null }, uKind: { value: kind } };
+    if (hideU) uniforms.uHide = hideU;
+    return new THREE.ShaderMaterial({
+        uniforms,
+        vertexShader: /* glsl */`
+            #include <common>
+            #include <skinning_pars_vertex>
+            varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+            void main(){
+              #include <beginnormal_vertex>
+              #include <skinbase_vertex>
+              #include <skinnormal_vertex>
+              #include <begin_vertex>
+              #include <skinning_vertex>
+              vUv = uv;
+              vec4 w = modelMatrix * vec4(transformed, 1.0); vW = w.xyz;
+              vN = normalize(mat3(modelMatrix) * objectNormal);
+              gl_Position = projectionMatrix * viewMatrix * w;
+            }`,
+        fragmentShader: /* glsl */`
+            ${WATER}
+            uniform sampler2D tDiff, tNorm, tRough;
+            uniform float uKind;   // 0 skin, 1 teeth, 2 eyes
+            varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+            vec3 perturb(vec3 p, vec3 n, vec2 uv, vec3 mapN){
+              vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 duv1 = dFdx(uv), duv2 = dFdy(uv);
+              vec3 dp2perp = cross(dp2, n), dp1perp = cross(n, dp1);
+              vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+              vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+              float det = max(dot(T, T), dot(B, B));
+              float sc = det == 0.0 ? 0.0 : inversesqrt(det);
+              return normalize(T * sc * mapN.x + B * sc * mapN.y + n * mapN.z);
+            }
+            void main(){
+              vec3 n = normalize(vN);
+              if (!gl_FrontFacing) n = -n;
+              vec3 V = normalize(cameraPosition - vW);
+              vec3 albedo; float rough;
+              if (uKind > 1.5) { albedo = vec3(0.01); rough = 0.08; }
+              else {
+                albedo = texture2D(tDiff, vUv).rgb * 2.4;   // lifted: it lives in the dark
+                rough = clamp(texture2D(tRough, vUv).r, 0.15, 1.0);
+                n = perturb(vW, n, vUv, texture2D(tNorm, vUv).xyz * 2.0 - 1.0);
+              }
+              float sun = sunAt(vW.y);
+              vec3 c = shadeWater(albedo, n, vW);
+              c += albedo * mix(vec3(0.01, 0.02, 0.03), vec3(0.08, 0.13, 0.17), n.y * 0.5 + 0.5) * sun;
+              float shin = mix(110.0, 14.0, rough);
+              c += vec3(0.75, 0.9, 1.0) * pow(max(dot(n, normalize(normalize(vec3(0.25, 1.0, 0.35)) + V)), 0.0), shin) * (1.0 - rough) * sun * 0.5;
+              c += lampLight(vW, n) * pow(max(dot(n, normalize(-uLampDir + V)), 0.0), shin) * (1.0 - rough) * 1.4;
+              // a cold rim so its outline reads against the black water
+              c += vec3(0.35, 0.6, 0.8) * pow(1.0 - max(dot(n, V), 0.0), 3.0) * (0.12 + uLamp * 0.14);
+              gl_FragColor = vec4(fogWater(c, vW), 1.0);
+            }`,
+    });
+}
+
+class Megalodon {
+    constructor(U) {
+        this.species = 'megalodon';
+        this.U = U;
+        this.object = new THREE.Group();
+        this.object.visible = false;
+        this.band = [y(850), y(1400)];
+        this.focus = new THREE.Vector3();
+        this.radius = 12;
+        this.x = 60; this.dir = -1;
+        this.mixer = null;
+        this.yaw = -Math.PI / 2;
+    }
+    load() {
+        return new Promise((resolve, reject) => new GLTFLoader().load('models/megalodon.glb', resolve, undefined, reject)).then((gltf) => {
+            const root = gltf.scene;
+            const LEN = 29;   // a true giant: about three times the great white
+            root.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(root, true);
+            const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+            const k = LEN / Math.max(size.x, size.z);
+            // the model faces -z: turn it to face +z, centre it, scale it
+            const pivot = new THREE.Group();
+            pivot.rotation.y = Math.PI;
+            pivot.scale.setScalar(k);
+            root.position.set(-c.x, -c.y, -c.z);
+            pivot.add(root);
+            this.object.add(pivot);
+            root.traverse((o) => {
+                if (!o.isMesh) return;
+                o.frustumCulled = false;
+                const mats = [].concat(o.material).map((m) => megalodonMaterial(this.U, this.hideU, m, m.name === 'teeth' ? 1 : m.name === 'eyes' ? 2 : 0));
+                o.material = Array.isArray(o.material) ? mats : mats[0];
+            });
+            this.mixer = new THREE.AnimationMixer(root);
+            const clip = (n) => gltf.animations.find((a) => a.name.endsWith('|' + n));
+            // the short swim cycle loops seamlessly (the long one jumps back about 15 degrees at its seam)
+            this.swim = this.mixer.clipAction(clip('swim') || gltf.animations[0]);
+            this.swim.play();
+        });
+    }
+    update(t, dt, ctx) {
+        const near = nearBand(ctx.camY, this.band);
+        const side = ctx.side ?? 1;
+        // each time you arrive at its depth it comes out of the dark from the open side
+        if (near && !this.active) { this.dir = side > 0 ? -1 : 1; this.x = this.dir > 0 ? -70 : 70; this.yaw = this.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+        this.active = near;
+        this.object.visible = near && !!this.mixer;
+        if (!near || !this.mixer) return;
+        // a slow, heavy cruise; it turns around well out of sight
+        this.x += this.dir * dt * 3.2;
+        if (Math.abs(this.x) > 75) this.dir *= -1;
+        const want = this.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        this.yaw += (want - this.yaw) * Math.min(1, dt * 0.35);
+        const cy = clamp(ctx.camY - 0.8, this.band[1], this.band[0]);
+        const o = this.object;
+        o.position.set(this.x, cy + Math.sin(t * 0.17) * 1.0, -15 + Math.sin(t * 0.09) * 2.0);
+        o.rotation.set(0, this.yaw, 0);
+        this.swim.timeScale = 0.55;   // a slow, heavy tail beat (~3 s)
+        this.mixer.update(dt);
+        this.focus.copy(o.position);
+    }
+}
+
+/* =========================================================
    Build everything
    ========================================================= */
 // Bodies used to keep animals from overlapping: [object whose position may be nudged, radius, mass].
@@ -2986,7 +3114,7 @@ export function buildCreatures(U, { narrow, vents }) {
     const hammers = new SharkGroup(U, { kind: 'hammer', species: 'hammerhead', count: narrow ? 2 : 3, band: [y(270), y(560)], scale: 1.0,
         zone: { x: [-30, 30], z: [-46, -12], spawnX: [16, 34], spawnZ: [-56, -34], lanes: true } });
     const mantas = new Mantas(U), sperm = new SpermWhale(U);
-    const angler = new Angler(U), squid = new Squid(U), dumbo = new Dumbo(U);
+    const angler = new Angler(U), squid = new Squid(U), dumbo = new Dumbo(U), megalodon = new Megalodon(U);
     MODEL_JOBS.push(
         { stage: 'early', creature: hammers, run: () => loadSharkModel(hammers, 'models/hammerhead.glb') },
         { stage: 'early', creature: mantas, run: () => Promise.all(mantas.items.map((m) => swapMesh(m, 'models/manta.glb', MODEL_MOTION.manta, 'x', 0.95))) },
@@ -3012,6 +3140,7 @@ export function buildCreatures(U, { narrow, vents }) {
                 u.bulb.position.copy(extra.glowPos).sub(u.rodPivot.position);
             },
         }) },
+        { stage: 'late', creature: megalodon, run: () => megalodon.load() },
         { stage: 'late', creature: dumbo, run: () => addModelTo(dumbo.object, U, 'models/dumbo.glb', MODEL_MOTION.dumbo, 'x', 1.0, { bright: 0.45 }) },
     );
     const list = [
@@ -3021,6 +3150,7 @@ export function buildCreatures(U, { narrow, vents }) {
         new JellyBloom(U, narrow ? 5 : 9),
         mantas,
         sperm,
+        megalodon,
         new Siphonophores(U),
         angler,
         new CombJellies(U),
