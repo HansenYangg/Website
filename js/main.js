@@ -711,6 +711,8 @@ function initWorld() {
     const loaderWater = $('#loader-water');
     let shown = 0;
     let progress = 0.1;
+    // the loader's bar only ever moves forward (several steps report progress, in no fixed order)
+    const setProgress = (p) => { progress = Math.max(progress, p); };
     const counter = setInterval(() => {
         shown += (progress * 100 - shown) * 0.12;
         if (loaderNum) loaderNum.textContent = Math.round(shown);
@@ -810,18 +812,29 @@ function initWorld() {
         if (lateCreature) lateCreature.object.visible = false;
         // compile against the composer's offscreen target: that's the shader variant actually used
         // (compiling for the canvas produces a different variant, which then compiles again mid-dive)
-        renderer.setRenderTarget(composer.readBuffer);
-        let compiling;
-        try { compiling = renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera)); }
-        catch { compiling = Promise.resolve(renderer.compile(scene, camera)); }
-        renderer.setRenderTarget(null);
+        // Started a few objects at a time, yielding between batches, so the loader animation keeps moving
+        // (starting every shader at once holds the main thread for a noticeable moment on a phone).
+        const compiling = [];
+        let slice = performance.now();
+        for (const o of scene.children) {
+            if (insideLate(o)) continue;
+            o.traverse((x) => { if (!insideLate(x)) x.visible = true; });   // the frame loop may have hidden it again meanwhile
+            renderer.setRenderTarget(composer.readBuffer);
+            try { compiling.push(renderer.compileAsync ? renderer.compileAsync(o, camera, scene) : Promise.resolve(renderer.compile(o, camera, scene))); }
+            catch { /* compiles on first use instead */ }
+            renderer.setRenderTarget(null);
+            if (performance.now() - slice > 25) { await nextFrame(); slice = performance.now(); }
+        }
         // the GPU driver compiles in the background (the page has been painting its sections meanwhile)
-        try { await compiling; } catch { /* compiles on first use instead */ }
+        await Promise.all(compiling.map((p) => p.catch(() => {})));
         await priming;
         hidden.forEach((o) => { o.visible = true; });
-        // upload every texture now, while the loader is still up
-        scene.traverse((o) => { [].concat(o.material || []).forEach((mt) => { for (const k in mt) { const v = mt[k]; if (v && v.isTexture) renderer.initTexture(v); } const un = mt.uniforms; if (un) for (const k in un) { const v = un[k].value; if (v && v.isTexture) renderer.initTexture(v); } }); });
-        progress = 0.7;
+        // upload every texture now, while the loader is still up, a few per frame so the loader keeps moving
+        const texs = new Set();
+        scene.traverse((o) => { [].concat(o.material || []).forEach((mt) => { for (const k in mt) { const v = mt[k]; if (v && v.isTexture) texs.add(v); } const un = mt.uniforms; if (un) for (const k in un) { const v = un[k].value; if (v && v.isTexture) texs.add(v); } }); });
+        let n = 0;
+        for (const tx of texs) { renderer.initTexture(tx); if (++n % 3 === 0) await nextFrame(); }
+        setProgress(0.7);
         const t0 = performance.now();
         // heaviest scenes first, in case the time budget runs out on a slow GPU
         const stops = [BOTTOM, 130, 5700, 3175, 7600, 650, 1500, 2600, 4600, 0];
@@ -834,13 +847,16 @@ function initWorld() {
             camera.updateMatrixWorld();
             creatures.forEach((c) => { if (c === lateCreature) return; c.update(0, 0.016, { camY: camera.position.y, mouse: mouseWorld, camera }); c.object.visible = true; });
             composer.render();
+            await nextFrame();   // let the loader animate between depths instead of freezing
         }
         hidden.forEach((o) => { o.visible = false; });
         shadersReady = true;
-        progress = 0.85;
+        setProgress(0.9);
     }
     // Let the browser paint every section once while the loader still covers the page.
     async function primeDom() {
+        // not on phones: scrolling there slides the address bar in and out, which visibly jolts the loader
+        if (IS_TOUCH) return;
         const y0 = window.scrollY;
         const max = document.documentElement.scrollHeight - innerHeight;
         const step = innerHeight * 0.9;
@@ -848,7 +864,7 @@ function initWorld() {
         for (let yy = step; yy < max + step; yy += step) {
             if (performance.now() - t0 > 1800) break;
             window.scrollTo(0, Math.min(yy, max));
-            progress = 0.85 + 0.15 * Math.min(1, yy / Math.max(1, max));
+            setProgress(0.1 + 0.35 * Math.min(1, yy / Math.max(1, max)));
             await nextFrame();
         }
         window.scrollTo(0, y0);
@@ -863,10 +879,10 @@ function initWorld() {
     const priming = nextFrame().then(primeDom).catch((err) => console.warn('dom prime skipped', err));
     const modelReady = Promise.race([loadModels('early'), new Promise((r) => setTimeout(r, 6000))]);
     Promise.all([heroTextReady, minTime, modelReady]).then(async () => {
-        progress = 0.5;
+        setProgress(0.5);
         try { await warmUp(); } catch (err) { console.warn('warm-up skipped', err); }
         shadersReady = true;
-        progress = 1;
+        setProgress(1);
         setTimeout(() => awaitDive(() => {
             clearInterval(counter);
             finishLoading(true, () => {

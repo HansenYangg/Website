@@ -163,7 +163,9 @@ class School {
         this.vel = new Float32Array(count * 3);
         this.slot = new Float32Array(count * 3);
         this.scale = new Float32Array(count);
+        this.dir = new Float32Array(count * 3);   // heading each fish last faced
         for (let i = 0; i < count; i++) {
+            this.dir[i * 3 + 2] = 1;
             // slots inside a flattened ellipsoid
             let sx, sy, sz;
             do { sx = rand(-1, 1); sy = rand(-1, 1); sz = rand(-1, 1); } while (sx * sx + sy * sy + sz * sz > 1);
@@ -199,6 +201,7 @@ class School {
         const step = Math.min(dt, 0.05);
         const m = ctx.mouse;
         const maxV = 4.5 * this.speed;
+        const mat = this.mesh.instanceMatrix.array;
         for (let i = 0; i < this.count; i++) {
             const i3 = i * 3;
             const ox = this.slot[i3], oy = this.slot[i3 + 1], oz = this.slot[i3 + 2];
@@ -229,11 +232,18 @@ class School {
             this.vel[i3] = vx; this.vel[i3 + 1] = vy; this.vel[i3 + 2] = vz;
             const nx = px + vx * step, ny = py + vy * step, nz = pz + vz * step;
             this.pos[i3] = nx; this.pos[i3 + 1] = ny; this.pos[i3 + 2] = nz;
-            this.dummy.position.set(nx, ny, nz);
-            if (sp > 0.05) this.dummy.lookAt(nx + vx, ny + vy, nz + vz);
-            this.dummy.scale.setScalar(this.scale[i]);
-            this.dummy.updateMatrix();
-            this.mesh.setMatrixAt(i, this.dummy.matrix);
+            // face along the velocity: the same matrix Object3D.lookAt + updateMatrix builds, written directly
+            let zx = this.dir[i3], zy = this.dir[i3 + 1], zz = this.dir[i3 + 2];
+            if (sp > 0.05) { zx = vx / sp; zy = vy / sp; zz = vz / sp; this.dir[i3] = zx; this.dir[i3 + 1] = zy; this.dir[i3 + 2] = zz; }
+            let xl = Math.hypot(zz, zx);
+            if (xl === 0) { zz += 0.0001; const zl = Math.hypot(zx, zy, zz); zx /= zl; zy /= zl; zz /= zl; xl = Math.hypot(zz, zx); }
+            const xx = zz / xl, xz = -zx / xl;                       // x = normalize(up × z), up = +y
+            const yx = zy * xz, yy = zz * xx - zx * xz, yz = -zy * xx;   // y = z × x
+            const sc = this.scale[i], e = mat, o = i * 16;
+            e[o] = xx * sc; e[o + 1] = 0; e[o + 2] = xz * sc; e[o + 3] = 0;
+            e[o + 4] = yx * sc; e[o + 5] = yy * sc; e[o + 6] = yz * sc; e[o + 7] = 0;
+            e[o + 8] = zx * sc; e[o + 9] = zy * sc; e[o + 10] = zz * sc; e[o + 11] = 0;
+            e[o + 12] = nx; e[o + 13] = ny; e[o + 14] = nz; e[o + 15] = 1;
         }
         this.mesh.instanceMatrix.needsUpdate = true;
         this.focus.copy(this.center);
