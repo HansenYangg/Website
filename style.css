@@ -513,7 +513,7 @@ main { position: relative; z-index: 10; }
 }
 .panel { background: linear-gradient(160deg, rgba(14, 52, 78, calc(0.5 - var(--deep) * 0.25)), rgba(3, 14, 25, calc(0.42 + var(--deep) * 0.2)) 55%); }
 
-.split .ch { display: inline-block; will-change: transform; }
+.split .ch { display: inline-block; }   /* no permanent will-change: it pins every letter as its own GPU layer */
 
 .logbook-progress { margin-top: 18px; height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .logbook-progress i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--aqua), var(--r-legendary)); transform-origin: left; transform: scaleX(0); transition: transform 1s var(--ease-out); }
@@ -534,3 +534,14 @@ main { position: relative; z-index: 10; }
 .credits { margin-top: 28px; font-size: 11px; letter-spacing: .02em; opacity: .45; }
 .credits a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .credits a:hover { opacity: .9; }
+
+/* Phones (iOS Safari especially) share one small memory budget between the page and the GPU.
+   Live background blur keeps an offscreen copy of the backdrop for every glass element, so on touch
+   devices the glass is drawn as a deeper tint instead. */
+@media (pointer: coarse) {
+    * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+    .panel { background: linear-gradient(160deg, rgba(14, 52, 78, 0.8), rgba(5, 22, 38, 0.82) 55%); }
+    .brand-mark, .topnav, .sound-toggle, .logbook-btn { background: rgba(5, 22, 38, 0.72); }
+    .toast { background: rgba(3, 16, 28, 0.93); }
+    .logbook { background: rgba(3, 14, 25, 0.97); }
+}
